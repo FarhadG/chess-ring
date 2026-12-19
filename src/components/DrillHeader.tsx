@@ -25,28 +25,28 @@ export function DrillHeader({
 }: DrillHeaderProps) {
   return (
     <header
-      className={`flex items-center justify-between gap-3 px-4 py-3 border-b ${
+      className={`shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-b ${
         darkSurface
           ? 'bg-[#18221D] border-[#2B3B33] text-[#F1F5F2]'
           : 'bg-[var(--surface-panel)] border-[var(--border-subtle)] text-[var(--ink-primary)]'
       }`}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className={`p-2 -ml-1 rounded-lg cursor-pointer ${
+          className={`p-1.5 -ml-1 rounded-lg cursor-pointer ${
             darkSurface ? 'hover:bg-[#25362E]' : 'hover:bg-[var(--surface-subtle)]'
           }`}
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
         <div className="min-w-0">
-          <h1 className="text-base font-semibold truncate m-0 leading-tight">{title}</h1>
+          <h1 className="text-sm sm:text-base font-semibold truncate m-0 leading-tight">{title}</h1>
           {subtitle && (
             <p
-              className={`text-xs truncate m-0 mt-0.5 ${
+              className={`text-[11px] truncate m-0 leading-tight mt-0.5 ${
                 darkSurface ? 'text-[#9EB0A5]' : 'text-[var(--ink-secondary)]'
               }`}
             >
@@ -56,14 +56,14 @@ export function DrillHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {rightSlot}
         {onToggleEyesClosed && (
           <button
             type="button"
             onClick={onToggleEyesClosed}
             title={eyesClosedMode ? 'Exit eyes-closed mode' : 'Eyes-closed audio mode'}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer border ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium cursor-pointer border ${
               eyesClosedMode
                 ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                 : darkSurface
@@ -79,7 +79,7 @@ export function DrillHeader({
           type="button"
           onClick={onToggleAudio}
           aria-label={audioEnabled ? 'Mute audio' : 'Enable audio'}
-          className={`p-2 rounded-lg cursor-pointer ${
+          className={`p-1.5 rounded-lg cursor-pointer ${
             darkSurface ? 'hover:bg-[#25362E]' : 'hover:bg-[var(--surface-subtle)]'
           }`}
         >

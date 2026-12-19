@@ -63,27 +63,28 @@ export function VoiceControl({
   };
 
   if (!supported) {
+    if (compact) return null;
     return (
       <div
-        className={`text-xs px-3 py-2 rounded-lg border ${
+        className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${
           darkSurface
             ? 'border-[#2E3F36] text-[#9EB0A5]'
             : 'border-[var(--border-subtle)] text-[var(--ink-muted)]'
         }`}
       >
-        Voice input requires Chrome, Safari, or Edge speech recognition. Use keypad or board tap.
+        Voice input requires Chrome, Safari, or Edge.
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2.5">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={toggle}
-          className={`flex items-center justify-center gap-2 rounded-lg font-medium text-sm transition-colors cursor-pointer ${
-            compact ? 'px-3 py-2' : 'px-4 py-2.5'
+          className={`flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer shrink-0 ${
+            compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:text-sm'
           } ${
             listening
               ? 'bg-[var(--accent-coral)] text-white'
@@ -93,12 +94,12 @@ export function VoiceControl({
           }`}
           aria-pressed={listening}
         >
-          {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-          <span>{listening ? 'Stop mic' : 'Speak'}</span>
+          {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          <span>{listening ? 'Stop' : 'Speak'}</span>
         </button>
 
         <div
-          className={`flex-1 text-xs leading-snug ${
+          className={`flex-1 min-w-0 truncate text-[11px] sm:text-xs leading-snug ${
             darkSurface ? 'text-[#9EB0A5]' : 'text-[var(--ink-secondary)]'
           }`}
         >
@@ -113,7 +114,7 @@ export function VoiceControl({
       </div>
 
       {error && (
-        <p className="text-xs text-[var(--accent-coral)] m-0">{error}</p>
+        <p className="text-[11px] text-[var(--accent-coral)] m-0 truncate">{error}</p>
       )}
     </div>
   );

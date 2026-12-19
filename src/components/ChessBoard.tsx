@@ -31,6 +31,7 @@ interface ChessBoardProps {
   onSquareClick?: (square: Square) => void;
   disabled?: boolean;
   interactive?: boolean;
+  className?: string;
 }
 
 export function ChessBoard({
@@ -48,6 +49,7 @@ export function ChessBoard({
   onSquareClick,
   disabled = false,
   interactive = true,
+  className = 'w-full max-w-[520px]',
 }: ChessBoardProps) {
   const ranks = orientation === 'w' ? [...RANKS].reverse() : [...RANKS];
   const files = orientation === 'w' ? [...FILES] : [...FILES].reverse();
@@ -55,7 +57,7 @@ export function ChessBoard({
 
   return (
     <div
-      className="relative w-full aspect-square max-w-[520px] mx-auto rounded-lg overflow-hidden border select-none touch-manipulation"
+      className={`relative aspect-square mx-auto rounded-lg overflow-hidden border select-none touch-manipulation shrink-0 ${className}`}
       style={{
         borderColor: isBlank ? '#2E3D36' : 'var(--border-strong)',
         backgroundColor: isBlank ? '#18221D' : '#4E6657',

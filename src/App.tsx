@@ -29,12 +29,9 @@ import {
 import { Layout } from './components/Layout';
 import { PathPage } from './pages/PathPage';
 import { LogPage } from './pages/LogPage';
-import { CoordinatesDrill } from './drills/CoordinatesDrill';
-import { ColorMapDrill } from './drills/ColorMapDrill';
-import { BinaryGeometryDrill } from './drills/BinaryGeometryDrill';
-import { DiagonalSightDrill } from './drills/DiagonalSightDrill';
-import { PieceFootprintsDrill } from './drills/PieceFootprintsDrill';
-import { PieceWalkDrill } from './drills/PieceWalkDrill';
+import { BoardSliceDrill } from './drills/BoardSliceDrill';
+import { RegionBlindDrill } from './drills/RegionBlindDrill';
+import { PieceFamilyDrill } from './drills/PieceFamilyDrill';
 import { PathfinderDrill } from './drills/PathfinderDrill';
 import { SnapshotMemoryDrill } from './drills/SnapshotMemoryDrill';
 import { BlindTacticsDrill } from './drills/BlindTacticsDrill';
@@ -125,39 +122,15 @@ export function App() {
       setSavedActiveGame(loadActiveGame());
     };
 
-    if (activeDrill === 'coords-guided' || activeDrill === 'coordinates') {
+    if (
+      activeDrill === 'q1-board' ||
+      activeDrill === 'q2-board' ||
+      activeDrill === 'full-board'
+    ) {
       return (
-        <CoordinatesDrill
+        <BoardSliceDrill
           key={activeDrill}
           drillId={activeDrill}
-          settings={settings}
-          squareStats={squareStats}
-          onRecordSquare={handleRecordSquare}
-          onComplete={handleCompleteSession}
-          onBack={back}
-          onToggleAudio={handleToggleAudio}
-          onNextStep={handleStartDrill}
-        />
-      );
-    }
-
-    if (activeDrill === 'color-map') {
-      return (
-        <ColorMapDrill
-          settings={settings}
-          squareStats={squareStats}
-          onRecordSquare={handleRecordSquare}
-          onComplete={handleCompleteSession}
-          onBack={back}
-          onToggleAudio={handleToggleAudio}
-          onNextStep={handleStartDrill}
-        />
-      );
-    }
-
-    if (activeDrill === 'same-diagonal') {
-      return (
-        <DiagonalSightDrill
           settings={settings}
           squareStats={squareStats}
           onRecordSquare={handleRecordSquare}
@@ -170,12 +143,12 @@ export function App() {
     }
 
     if (
-      activeDrill === 'square-colors' ||
-      activeDrill === 'same-color' ||
-      activeDrill === 'two-knights'
+      activeDrill === 'q1-blind' ||
+      activeDrill === 'half-blind' ||
+      activeDrill === 'full-blind'
     ) {
       return (
-        <BinaryGeometryDrill
+        <RegionBlindDrill
           key={activeDrill}
           drillId={activeDrill}
           settings={settings}
@@ -189,9 +162,15 @@ export function App() {
       );
     }
 
-    if (activeDrill === 'piece-footprints') {
+    if (
+      activeDrill === 'rook-vision' ||
+      activeDrill === 'bishop-vision' ||
+      activeDrill === 'knight-vision'
+    ) {
       return (
-        <PieceFootprintsDrill
+        <PieceFamilyDrill
+          key={activeDrill}
+          drillId={activeDrill}
           settings={settings}
           onComplete={handleCompleteSession}
           onBack={back}
@@ -201,19 +180,7 @@ export function App() {
       );
     }
 
-    if (activeDrill === 'piece-walk') {
-      return (
-        <PieceWalkDrill
-          settings={settings}
-          onComplete={handleCompleteSession}
-          onBack={back}
-          onToggleAudio={handleToggleAudio}
-          onNextStep={handleStartDrill}
-        />
-      );
-    }
-
-    if (activeDrill === 'shortest-path' || activeDrill === 'safe-navigation') {
+    if (activeDrill === 'safe-navigation' || activeDrill === 'shortest-path') {
       return (
         <PathfinderDrill
           key={activeDrill}
@@ -257,7 +224,11 @@ export function App() {
       );
     }
 
-    if (activeDrill === 'short-miniatures' || activeDrill === 'master-miniatures') {
+    if (
+      activeDrill === 'short-miniatures' ||
+      activeDrill === 'mid-miniatures' ||
+      activeDrill === 'master-miniatures'
+    ) {
       return (
         <MiniatureFollower
           key={activeDrill}
@@ -276,6 +247,7 @@ export function App() {
       activeDrill === 'opening-sprint' ||
       activeDrill === 'token-game' ||
       activeDrill === 'blindfold-rung-1' ||
+      activeDrill === 'blindfold-rung-2' ||
       activeDrill === 'blindfold-game'
     ) {
       return (

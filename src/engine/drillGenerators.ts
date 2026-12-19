@@ -24,9 +24,12 @@ function pickRandom<T>(arr: readonly T[]): T {
 export function pickAdaptiveSquare(
   squareStats: Record<string, SquareStat>,
   exclude?: string,
+  allowedPool?: readonly Square[],
 ): Square {
-  const pool = ALL_SQUARES.filter((s) => s !== exclude);
-  const weights = pool.map((sq) => {
+  const source = allowedPool && allowedPool.length > 0 ? allowedPool : ALL_SQUARES;
+  const pool = source.filter((s) => s !== exclude);
+  const candidates = pool.length > 0 ? pool : [...source];
+  const weights = candidates.map((sq) => {
     const st = squareStats[sq];
     if (!st || st.attempts === 0) return 2.2;
     const acc = st.correct / st.attempts;
@@ -38,11 +41,11 @@ export function pickAdaptiveSquare(
 
   const total = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * total;
-  for (let i = 0; i < pool.length; i++) {
+  for (let i = 0; i < candidates.length; i++) {
     r -= weights[i];
-    if (r <= 0) return pool[i];
+    if (r <= 0) return candidates[i];
   }
-  return pool[pool.length - 1];
+  return candidates[candidates.length - 1];
 }
 
 export interface BinaryGeometryQuestion {
@@ -55,9 +58,13 @@ export interface BinaryGeometryQuestion {
 export function generateBinaryGeometryQuestion(
   type: BinaryGeometryQuestion['promptType'],
   squareStats: Record<string, SquareStat>,
+  allowedPool?: readonly Square[],
+  excludeSquare?: string,
 ): BinaryGeometryQuestion {
+  const source = allowedPool && allowedPool.length > 0 ? allowedPool : ALL_SQUARES;
+
   if (type === 'square-colors') {
-    const sq = pickAdaptiveSquare(squareStats);
+    const sq = pickAdaptiveSquare(squareStats, excludeSquare, source);
     const isLight = areSameColor(sq, 'h1');
     return {
       promptType: type,
@@ -68,12 +75,12 @@ export function generateBinaryGeometryQuestion(
   }
 
   if (type === 'same-color') {
-    const s1 = pickAdaptiveSquare(squareStats);
+    const s1 = pickAdaptiveSquare(squareStats, excludeSquare, source);
     const wantSame = Math.random() < 0.5;
-    const candidates = ALL_SQUARES.filter(
+    const candidates = source.filter(
       (s) => s !== s1 && areSameColor(s1, s) === wantSame,
     );
-    const s2 = pickRandom(candidates);
+    const s2 = pickRandom(candidates.length > 0 ? candidates : ALL_SQUARES.filter((s) => s !== s1));
     return {
       promptType: type,
       squares: [s1, s2],
@@ -85,16 +92,17 @@ export function generateBinaryGeometryQuestion(
   }
 
   if (type === 'same-diagonal') {
-    const s1 = pickAdaptiveSquare(squareStats);
+    const s1 = pickAdaptiveSquare(squareStats, excludeSquare, source);
     const wantSame = Math.random() < 0.5;
-    const candidates = ALL_SQUARES.filter(
+    const candidates = source.filter(
       (s) => s !== s1 && areOnSameDiagonal(s1, s) === wantSame,
     );
-    const sameColorFalse = candidates.filter((s) => areSameColor(s1, s));
+    const pool = candidates.length > 0 ? candidates : ALL_SQUARES.filter((s) => s !== s1 && areOnSameDiagonal(s1, s) === wantSame);
+    const sameColorFalse = pool.filter((s) => areSameColor(s1, s));
     const s2 =
       !wantSame && sameColorFalse.length > 0 && Math.random() < 0.75
         ? pickRandom(sameColorFalse)
-        : pickRandom(candidates);
+        : pickRandom(pool);
     return {
       promptType: type,
       squares: [s1, s2],
@@ -106,12 +114,12 @@ export function generateBinaryGeometryQuestion(
   }
 
   // two-knights
-  const s1 = pickAdaptiveSquare(squareStats);
+  const s1 = pickAdaptiveSquare(squareStats, excludeSquare, source);
   const wantReachable = Math.random() < 0.5;
-  const candidates = ALL_SQUARES.filter(
+  const candidates = source.filter(
     (s) => s !== s1 && canKnightReachInTwoMoves(s1, s) === wantReachable,
   );
-  const s2 = pickRandom(candidates);
+  const s2 = pickRandom(candidates.length > 0 ? candidates : ALL_SQUARES.filter((s) => s !== s1));
   return {
     promptType: type,
     squares: [s1, s2],

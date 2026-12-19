@@ -304,7 +304,7 @@ export function BlindTacticsDrill({
         ];
 
   return (
-    <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
         subtitle={
@@ -318,23 +318,25 @@ export function BlindTacticsDrill({
       />
 
       {summary ? (
-        <SessionSummary
-          drillId={drillId}
-          record={summary}
-          onRepeat={() => resetSession(style)}
-          onDone={onBack}
-          onNextStep={onNextStep}
-        />
+        <div className="flex-1 overflow-y-auto">
+          <SessionSummary
+            drillId={drillId}
+            record={summary}
+            onRepeat={() => resetSession(style)}
+            onDone={onBack}
+            onNextStep={onNextStep}
+          />
+        </div>
       ) : (
         current && (
-          <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 space-y-4">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
+            <div className="shrink-0 flex gap-1 overflow-x-auto">
               {styleTabs.map(([s, label]) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => resetSession(s)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
                     style === s
                       ? 'bg-[var(--accent-ring)] text-white'
                       : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
@@ -345,89 +347,95 @@ export function BlindTacticsDrill({
               ))}
             </div>
 
-            <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-              <div className="w-full max-w-[460px]">
-                {phase === 'study' && studyFormat === 'textual' ? (
-                  <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-4">
-                    <div className="text-sm font-semibold text-[var(--ink-primary)]">
-                      Build this position in your mind ({textSummary.turn} to move)
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
+              {phase === 'study' && studyFormat === 'textual' ? (
+                <div className="w-full max-w-[400px] bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
+                  <div className="text-xs font-semibold text-[var(--ink-primary)]">
+                    Build this position in your mind ({textSummary.turn} to move)
+                  </div>
+                  <div className="space-y-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-[var(--surface-subtle)]">
+                      <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
+                        White
+                      </div>
+                      <div className="font-notation text-[var(--ink-primary)]">
+                        {textSummary.white.join(', ')}
+                      </div>
                     </div>
-                    <div className="space-y-2 text-sm">
-                      <div className="p-3 rounded-xl bg-[var(--surface-subtle)]">
-                        <div className="text-xs font-semibold text-[var(--ink-muted)] mb-1">
-                          White pieces
-                        </div>
-                        <div className="font-notation text-[var(--ink-primary)]">
-                          {textSummary.white.join(', ')}
-                        </div>
+                    <div className="p-2.5 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
+                      <div className="text-[11px] font-semibold text-[#9EB0A5] mb-0.5">
+                        Black
                       </div>
-                      <div className="p-3 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
-                        <div className="text-xs font-semibold text-[#9EB0A5] mb-1">
-                          Black pieces
-                        </div>
-                        <div className="font-notation">{textSummary.black.join(', ')}</div>
-                      </div>
+                      <div className="font-notation">{textSummary.black.join(', ')}</div>
                     </div>
                   </div>
-                ) : (
-                  <ChessBoard
-                    pieces={boardMapFromFen(
-                      phase === 'reveal'
-                        ? targetState.fen
-                        : !isMemory
-                          ? current.fen
-                          : targetState.fen,
-                    )}
-                    orientation={targetState.turn}
-                    visibility={
-                      phase === 'study' || phase === 'reveal'
+                </div>
+              ) : (
+                <ChessBoard
+                  pieces={boardMapFromFen(
+                    phase === 'reveal'
+                      ? targetState.fen
+                      : !isMemory
+                        ? current.fen
+                        : targetState.fen,
+                  )}
+                  orientation={targetState.turn}
+                  visibility={
+                    phase === 'study' || phase === 'reveal'
+                      ? 'normal'
+                      : frozenBoardOnSolve
                         ? 'normal'
-                        : frozenBoardOnSolve
-                          ? 'normal'
-                          : solveVisibility
-                    }
-                    showCoordinates={settings.showCoordinates}
-                    selectedSquare={selectedSq}
-                    onSquareClick={handleBoardClick}
-                    disabled={phase !== 'solve'}
-                  />
-                )}
-              </div>
+                        : solveVisibility
+                  }
+                  showCoordinates={settings.showCoordinates}
+                  selectedSquare={selectedSq}
+                  onSquareClick={handleBoardClick}
+                  disabled={phase !== 'solve'}
+                  className={
+                    phase === 'solve'
+                      ? 'w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
+                      : 'w-[min(90vw,50dvh,400px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
+                  }
+                />
+              )}
 
-              <div className="w-full max-w-[460px] lg:w-84 flex flex-col gap-3">
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold m-0 text-[var(--ink-primary)]">
+              <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-1.5 shrink-0">
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs sm:text-sm font-bold m-0 text-[var(--ink-primary)] truncate">
                       {current.title}
                     </h3>
-                    <span className="text-xs text-[var(--ink-muted)]">
+                    <span className="text-[11px] text-[var(--ink-muted)] shrink-0">
                       {targetState.turn === 'w' ? 'White to win' : 'Black to win'}
                     </span>
                   </div>
 
                   {phase === 'study' && (
-                    <>
-                      <p className="text-xs text-[var(--ink-secondary)] m-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--ink-secondary)]">
                         {isMemory
-                          ? 'Anchor every piece mentally, then switch to blind solve.'
-                          : `Study the starting board, then tap through ${current.setupMoves.length} setup move${current.setupMoves.length > 1 ? 's' : ''} one by one without the board updating.`}
-                      </p>
+                          ? 'Anchor pieces, then hide.'
+                          : `Tap through ${current.setupMoves.length} setup move${current.setupMoves.length > 1 ? 's' : ''}.`}
+                      </span>
                       <button
                         type="button"
                         onClick={beginSteppingOrSolve}
-                        className="w-full py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                        className="shrink-0 px-3 py-1.5 rounded-lg bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <EyeOff className="w-4 h-4" />
-                        {isMemory ? 'Hide & solve' : 'Show setup move 1'}
+                        <EyeOff className="w-3.5 h-3.5" />
+                        {isMemory ? 'Hide & solve' : 'Move 1'}
                       </button>
-                    </>
+                    </div>
                   )}
 
                   {(phase === 'stepping' || (phase === 'solve' && current.setupMoves.length > 0)) && (
-                    <div className="p-3 rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[var(--accent-amber)]">
-                          Mental setup ({setupStepped}/{current.setupMoves.length}):
+                    <div className="p-2 rounded-lg bg-[var(--accent-amber-soft)] border border-[#E8D2AC] space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-[var(--accent-amber)]">
+                          Setup ({setupStepped}/{current.setupMoves.length}):{' '}
+                          <strong className="font-notation text-xs text-[var(--ink-primary)]">
+                            {current.setupMoves.slice(0, setupStepped).join(' → ')}
+                          </strong>
                         </span>
                         <button
                           type="button"
@@ -435,55 +443,45 @@ export function BlindTacticsDrill({
                             const last = current.setupMoves[Math.max(0, setupStepped - 1)];
                             if (last) void soundEngine.speakSan(last, settings.speechRate);
                           }}
-                          className="inline-flex items-center gap-1 text-xs text-[var(--accent-amber)] cursor-pointer"
+                          className="text-[var(--accent-amber)] cursor-pointer shrink-0 ml-1"
+                          aria-label="Repeat setup move"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          Repeat
                         </button>
-                      </div>
-                      <div className="font-notation text-base font-bold text-[var(--ink-primary)]">
-                        {current.setupMoves.slice(0, setupStepped).join('  →  ')}
                       </div>
 
                       {phase === 'stepping' && (
                         <button
                           type="button"
                           onClick={stepNextSetupMove}
-                          className="w-full py-2 rounded-lg bg-[var(--accent-amber)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="w-full py-1.5 rounded-md bg-[var(--accent-amber)] text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <SkipForward className="w-3.5 h-3.5" />
-                          Next setup move ({setupStepped + 1}/{current.setupMoves.length})
+                          Next move ({setupStepped + 1}/{current.setupMoves.length})
                         </button>
                       )}
                     </div>
                   )}
 
                   {phase === 'solve' && (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-[var(--ink-secondary)]">
-                          Enter winning move for {targetState.turn === 'w' ? 'White' : 'Black'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowHint((h) => !h)}
-                          className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-                        >
-                          <Lightbulb className="w-3.5 h-3.5" />
-                          Hint
-                        </button>
-                      </div>
-                      {showHint && (
-                        <p className="text-xs text-[var(--ink-secondary)] bg-[var(--surface-subtle)] rounded-lg p-2.5 m-0">
-                          {current.hint}
-                        </p>
-                      )}
-                    </>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--ink-secondary)]">
+                        {showHint ? current.hint : `Enter winning move for ${targetState.turn === 'w' ? 'White' : 'Black'}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowHint((h) => !h)}
+                        className="shrink-0 inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                      >
+                        <Lightbulb className="w-3 h-3" />
+                        Hint
+                      </button>
+                    </div>
                   )}
 
                   {feedback && (
                     <div
-                      className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
                         feedback.ok
                           ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                           : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -497,7 +495,7 @@ export function BlindTacticsDrill({
                     <button
                       type="button"
                       onClick={nextPuzzle}
-                      className="w-full py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
+                      className="w-full py-2 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-xs sm:text-sm cursor-pointer"
                     >
                       {index + 1 >= totalPuzzles ? 'View summary' : 'Next puzzle'}
                     </button>
@@ -510,11 +508,12 @@ export function BlindTacticsDrill({
                       mode="san"
                       legalSans={targetState.legalSans}
                       onSubmit={evaluateMoveSan}
-                      placeholder="Enter winning move (e.g. Rd8)"
+                      placeholder="Winning move (e.g. Rd8)"
                     />
                     <VoiceControl
+                      compact
                       onTranscript={handleVoice}
-                      hint='Speak move (e.g. "Rook d8", "Knight c7")'
+                      hint='Speak move (e.g. "Rook d8")'
                     />
                   </>
                 )}

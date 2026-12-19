@@ -71,13 +71,16 @@ function getPresetConfig(
     return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
   }
   if (mode === 'opening-sprint') {
-    return { vis: 'colored-tokens', elo: 550, peeks: 3, autoReveal: 0, targetMoves: 6, setupId: 'kr-vs-k' };
+    return { vis: 'colored-tokens', elo: 550, peeks: 3, autoReveal: 0, targetMoves: 4, setupId: 'kr-vs-k' };
   }
   if (mode === 'token-game') {
     return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
   }
   if (mode === 'blindfold-rung-1') {
-    return { vis: 'blank', elo: 550, peeks: 5, autoReveal: 4, targetMoves: 0, setupId: 'kr-vs-k' };
+    return { vis: 'blank', elo: 500, peeks: 5, autoReveal: 4, targetMoves: 0, setupId: 'kr-vs-k' };
+  }
+  if (mode === 'blindfold-rung-2') {
+    return { vis: 'blank', elo: 600, peeks: 0, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
   }
   return {
     vis: 'blank',
@@ -646,7 +649,7 @@ export function BlindfoldPlayView({
   const moveNum = Math.floor(history.length / 2) + 1;
 
   return (
-    <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
         subtitle={
@@ -657,21 +660,39 @@ export function BlindfoldPlayView({
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
+        rightSlot={
+          !summary ? (
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                optionsOpen
+                  ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Options</span>
+            </button>
+          ) : undefined
+        }
       />
 
       {summary ? (
-        <SessionSummary
-          drillId={mode}
-          record={summary}
-          onRepeat={() => startNewGame()}
-          onDone={onBack}
-          onNextStep={onNextStep}
-        />
+        <div className="flex-1 overflow-y-auto">
+          <SessionSummary
+            drillId={mode}
+            record={summary}
+            onRepeat={() => startNewGame()}
+            onDone={onBack}
+            onNextStep={onNextStep}
+          />
+        </div>
       ) : (
-        <div className="flex-1 max-w-5xl mx-auto w-full px-4 py-4 space-y-3">
-          {/* Compact top bar: quick visibility / setup + collapsible Options */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="relative flex-1 min-h-0 max-w-5xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
+          {/* Compact single-line quick strip */}
+          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
+            <div className="flex items-center gap-1 shrink-0">
               {mode === 'mini-game' && (
                 <select
                   value={selectedSetup.id}
@@ -683,7 +704,7 @@ export function BlindfoldPlayView({
                       startNewGame(found, 'w', found.recommendedElo);
                     }
                   }}
-                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+                  className="text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
                 >
                   {MINI_GAME_SETUPS.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -700,29 +721,46 @@ export function BlindfoldPlayView({
                   key={vis}
                   type="button"
                   onClick={() => setVisibility(vis)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer ${
                     visibility === vis
                       ? 'bg-[var(--accent-ring)] text-white'
                       : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
                   }`}
                 >
-                  {VIS_LABELS[vis]}
+                  {vis === 'colored-tokens'
+                    ? 'Tokens'
+                    : vis === 'neutral-tokens'
+                      ? 'Neutral'
+                      : vis === 'fade-out'
+                        ? 'Fade'
+                        : 'Blank'}
                 </button>
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setOptionsOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {optionsOpen ? 'Hide options' : 'Options'}
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => startNewGame()}
+                title="Restart game"
+                className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => concludeGame('completed')}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
+              >
+                <Flag className="w-3 h-3" />
+                End
+              </button>
+            </div>
           </div>
 
+          {/* Floating options drawer (never pushes board off-screen) */}
           {optionsOpen && (
-            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div className="absolute top-11 inset-x-3 z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               <div>
                 <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
                   <span>Bot strength</span>
@@ -800,8 +838,8 @@ export function BlindfoldPlayView({
                   {mode === 'opening-sprint' ? 'Sprint length' : 'Auto-reveal'}
                 </div>
                 {mode === 'opening-sprint' ? (
-                  <div className="grid grid-cols-3 gap-1">
-                    {[6, 8, 10].map((m) => (
+                  <div className="grid grid-cols-4 gap-1">
+                    {[4, 6, 8, 10].map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -843,8 +881,9 @@ export function BlindfoldPlayView({
             </div>
           )}
 
-          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
-            <div className="w-full max-w-[480px] space-y-2.5">
+          {/* Core Zero-Scroll Board + Controls */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-5">
+            <div className="flex flex-col items-center gap-1 shrink-0">
               <ChessBoard
                 pieces={boardPieces}
                 orientation={playerColor}
@@ -855,104 +894,90 @@ export function BlindfoldPlayView({
                 highlightSquares={legalTargetsForSelected}
                 onSquareClick={handleBoardClick}
                 disabled={!isPlayerTurn || botThinking}
+                className="w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-130px),480px)]"
               />
 
-              <div className="flex items-center justify-between text-xs px-1 text-[var(--ink-secondary)]">
+              <div className="w-full flex items-center justify-between text-[11px] px-1 text-[var(--ink-secondary)]">
                 <span>
-                  {botThinking ? 'Bot is thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
+                  {botThinking ? 'Bot thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
                 </span>
                 <span>
-                  Blind streak: <strong>{blindStreak}p</strong> · Illegal:{' '}
-                  <strong>{illegalAttempts}</strong>
+                  Streak <strong>{blindStreak}p</strong> · Illegal <strong>{illegalAttempts}</strong>
                 </span>
               </div>
             </div>
 
-            <div className="w-full max-w-[480px] lg:w-96 flex flex-col gap-3">
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                    Moves ({history.length} plies{targetMoves > 0 ? ` / ${targetMoves * 2}` : ''})
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleReplayLastTwo()}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      Last 2
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => concludeGame('completed')}
-                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md text-[var(--accent-coral)] hover:bg-[var(--accent-coral-soft)] cursor-pointer"
-                    >
-                      <Flag className="w-3.5 h-3.5" />
-                      End & save
-                    </button>
+            <div className="w-full max-w-[420px] lg:w-96 flex flex-col gap-1.5 shrink-0">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 space-y-1.5">
+                {/* Compact move strip */}
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0 font-notation text-[11px] bg-[var(--surface-subtle)] rounded-lg px-2 py-1 truncate lg:whitespace-normal lg:max-h-16 lg:overflow-y-auto text-[var(--ink-primary)]">
+                    {history.length === 0
+                      ? 'Make your first move (tap board, keypad, or voice).'
+                      : history.map((mv, idx) => (
+                          <span
+                            key={idx}
+                            className={
+                              idx === history.length - 1
+                                ? 'font-bold text-[var(--accent-ring)]'
+                                : ''
+                            }
+                          >
+                            {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                            {mv}{' '}
+                          </span>
+                        ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleReplayLastTwo()}
+                    className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    Last 2
+                  </button>
                 </div>
 
-                <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-2.5 max-h-24 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
-                  {history.length === 0
-                    ? 'Make your first move on the board, keypad, or voice.'
-                    : history.map((mv, idx) => (
-                        <span
-                          key={idx}
-                          className={
-                            idx === history.length - 1
-                              ? 'font-bold text-[var(--accent-ring)]'
-                              : ''
-                          }
-                        >
-                          {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
-                          {mv}{' '}
-                        </span>
-                      ))}
-                </div>
-
-                <div className="grid grid-cols-3 gap-1.5">
+                {/* Lifelines row */}
+                <div className="grid grid-cols-4 gap-1">
                   <button
                     type="button"
                     onClick={handleVerbalRecap}
-                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Compass className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
+                    <Compass className="w-3 h-3 text-[var(--accent-ring)]" />
                     Anchor
                   </button>
                   <button
                     type="button"
                     onClick={() => setQueryOpen((q) => !q)}
-                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <HelpCircle className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
-                    Query piece
+                    <HelpCircle className="w-3 h-3 text-[var(--accent-ring)]" />
+                    Query
                   </button>
                   <button
                     type="button"
-                    onClick={() => handlePeek(visibility === 'blank' ? 'tokens' : 'normal')}
-                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] flex items-center justify-center gap-1 cursor-pointer"
+                    onClick={() => handlePeek('tokens')}
+                    disabled={mode === 'blindfold-game'}
+                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {visibility === 'blank' ? 'Token 2s' : 'Peek'}
+                    <Sparkles className="w-3 h-3" />
+                    Tokens
                   </button>
-                </div>
-
-                {visibility === 'blank' && (
                   <button
                     type="button"
                     onClick={() => handlePeek('normal')}
                     disabled={peekBudget !== 99 && peeksUsed >= peekBudget}
-                    className="w-full py-1.5 px-3 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-1.5 px-1.5 rounded-lg border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" />
-                    Full peek ({peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget})
+                    <Eye className="w-3 h-3" />
+                    {peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget}
                   </button>
-                )}
+                </div>
 
                 {queryOpen && (
-                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-[var(--border-subtle)]">
                     {(
                       [
                         ['k', 'Kings'],
@@ -971,7 +996,7 @@ export function BlindfoldPlayView({
                           if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
                           setQueryOpen(false);
                         }}
-                        className="text-xs px-2.5 py-1 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"
+                        className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"
                       >
                         {label}
                       </button>
@@ -980,13 +1005,13 @@ export function BlindfoldPlayView({
                 )}
 
                 {anchorMessage && (
-                  <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-relaxed">
+                  <div className="rounded-lg px-2.5 py-1 text-[11px] bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-snug">
                     {anchorMessage}
                   </div>
                 )}
 
                 {errorMessage && (
-                  <div className="rounded-xl px-3 py-2 text-xs font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
+                  <div className="rounded-lg px-2.5 py-1 text-[11px] font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
                     {errorMessage}
                   </div>
                 )}
@@ -1001,18 +1026,10 @@ export function BlindfoldPlayView({
               />
 
               <VoiceControl
+                compact
                 onTranscript={handleVoice}
-                hint='Say move ("Knight f3", "O-O") or "recap", "where are the knights"'
+                hint='Say move ("Knight f3", "O-O") or "recap"'
               />
-
-              <button
-                type="button"
-                onClick={() => startNewGame()}
-                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center gap-1 py-1 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Restart game
-              </button>
             </div>
           </div>
         </div>

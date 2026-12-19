@@ -79,7 +79,7 @@ export function LogPage({
   const [checkpointName, setCheckpointName] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteValue, setPasteValue] = useState('');
-  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('coords-guided');
+  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('q1-board');
   const [resetStageTarget, setResetStageTarget] = useState<StageId>(1);
 
   useEffect(() => {
@@ -108,6 +108,12 @@ export function LogPage({
 
   const coordSessions = sessions.filter(
     (s) =>
+      s.drillId === 'q1-board' ||
+      s.drillId === 'q1-blind' ||
+      s.drillId === 'q2-board' ||
+      s.drillId === 'half-blind' ||
+      s.drillId === 'full-board' ||
+      s.drillId === 'full-blind' ||
       s.drillId === 'coords-guided' ||
       s.drillId === 'coordinates' ||
       s.drillId === 'square-colors',

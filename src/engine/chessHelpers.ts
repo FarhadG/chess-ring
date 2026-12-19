@@ -330,6 +330,62 @@ export const QUADRANTS: Array<{
   { id: 'e5-h8', label: 'Top-right (e5–h8)', cornerDark: 'e5', cornerLight: 'h5', files: [4, 5, 6, 7], ranks: [4, 5, 6, 7] },
 ];
 
+export type BoardRegionId = 'q1' | 'q2' | 'lower-half' | 'upper-half' | 'full';
+
+export interface BoardRegionInfo {
+  id: BoardRegionId;
+  label: string;
+  rangeLabel: string;
+  squares: Square[];
+  anchorSquares: Square[];
+}
+
+export function getRegionInfo(regionId: BoardRegionId): BoardRegionInfo {
+  if (regionId === 'q1') {
+    return {
+      id: 'q1',
+      label: 'Bottom-left quadrant',
+      rangeLabel: 'a1–d4',
+      squares: getQuadrantSquares('a1-d4'),
+      anchorSquares: ['a1'],
+    };
+  }
+  if (regionId === 'q2') {
+    return {
+      id: 'q2',
+      label: 'Bottom-right quadrant',
+      rangeLabel: 'e1–h4',
+      squares: getQuadrantSquares('e1-h4'),
+      anchorSquares: ['e1'],
+    };
+  }
+  if (regionId === 'lower-half') {
+    return {
+      id: 'lower-half',
+      label: 'White’s half (Q1 + Q2)',
+      rangeLabel: 'a1–h4',
+      squares: [...getQuadrantSquares('a1-d4'), ...getQuadrantSquares('e1-h4')],
+      anchorSquares: ['a1', 'e1'],
+    };
+  }
+  if (regionId === 'upper-half') {
+    return {
+      id: 'upper-half',
+      label: 'Black’s half (Q3 + Q4)',
+      rangeLabel: 'a5–h8',
+      squares: [...getQuadrantSquares('a5-d8'), ...getQuadrantSquares('e5-h8')],
+      anchorSquares: ['a5', 'e5'],
+    };
+  }
+  return {
+    id: 'full',
+    label: 'Full board',
+    rangeLabel: 'a1–h8',
+    squares: ALL_SQUARES,
+    anchorSquares: ['a1', 'd4', 'e5', 'h8'],
+  };
+}
+
 export function getQuadrantSquares(qId: QuadrantId): Square[] {
   const q = QUADRANTS.find((x) => x.id === qId) ?? QUADRANTS[0];
   const out: Square[] = [];

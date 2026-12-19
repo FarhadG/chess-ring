@@ -12,40 +12,50 @@ export type VisibilityMode =
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DrillId =
-  // Stage 1: The Board
+  // Stage 1: The Board (16 -> 32 -> 64, Board -> Blind spiral)
+  | 'q1-board'
+  | 'q1-blind'
+  | 'q2-board'
+  | 'half-blind'
+  | 'full-board'
+  | 'full-blind'
+  // Stage 2: Piece Vision (Rook -> Bishop -> Knight -> Safe Rays)
+  | 'rook-vision'
+  | 'bishop-vision'
+  | 'knight-vision'
+  | 'safe-navigation'
+  // Stage 3: Holding Positions (3p -> 6p -> 32p Short -> Full Token Game)
+  | 'mini-game'
+  | 'snapshot-memory'
+  | 'opening-sprint'
+  | 'token-game'
+  // Stage 4: Calculation (0 -> 1-2 -> 3-4 plies, Frozen -> Blank)
+  | 'memory-tactics'
+  | 'stepback-tactics'
+  | 'deep-stepback'
+  // Stage 5: Master Games (Short -> Mid -> Opera, Sheet -> Audio)
+  | 'short-miniatures'
+  | 'mid-miniatures'
+  | 'master-miniatures'
+  // Stage 6: Full Blindfold Play (Auto-Reveal -> Token Flash -> Pure 0-Peek)
+  | 'blindfold-rung-1'
+  | 'blindfold-rung-2'
+  | 'blindfold-game'
+  // Legacy IDs kept compatible for existing logs
   | 'coords-guided'
   | 'coordinates'
   | 'color-map'
   | 'square-colors'
   | 'same-diagonal'
-  // Stage 2: Piece Vision
   | 'piece-footprints'
   | 'piece-walk'
   | 'shortest-path'
-  | 'safe-navigation'
-  // Stage 3: Holding Positions
-  | 'snapshot-memory'
-  | 'mini-game'
-  | 'opening-sprint'
-  | 'token-game'
-  // Stage 4: Calculation
-  | 'memory-tactics'
-  | 'stepback-tactics'
-  | 'deep-stepback'
-  // Stage 5: Master Games
-  | 'short-miniatures'
-  | 'master-miniatures'
-  // Stage 6: Full Blindfold Play
-  | 'blindfold-rung-1'
-  | 'blindfold-game'
-  // Legacy / optional IDs kept compatible for existing logs
   | 'ring-1-capstone'
   | 'ring-2-capstone'
   | 'ring-3-capstone'
   | 'ring-4-capstone'
   | 'audio-miniatures'
   | 'ring-5-capstone'
-  | 'blindfold-rung-2'
   | 'blindfold-rung-3'
   | 'same-color'
   | 'sister-squares'

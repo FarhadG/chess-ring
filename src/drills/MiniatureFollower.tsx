@@ -18,7 +18,7 @@ import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
 
-type MiniatureDrillId = 'short-miniatures' | 'master-miniatures';
+type MiniatureDrillId = 'short-miniatures' | 'mid-miniatures' | 'master-miniatures';
 type SheetMode = 'full' | 'last-2' | 'audio-only';
 
 interface MiniatureFollowerProps {
@@ -78,9 +78,12 @@ export function MiniatureFollower({
     if (drillId === 'short-miniatures') {
       return sorted.filter((g) => g.moves.length <= 16);
     }
+    if (drillId === 'mid-miniatures') {
+      return sorted.filter((g) => g.moves.length > 16 && g.moves.length < 30);
+    }
     const opera = sorted.find((g) => g.id === 'opera-game');
-    const rest = sorted.filter((g) => g.moves.length > 16 && g.id !== 'opera-game');
-    return opera ? [opera, ...rest] : rest;
+    const rest = sorted.filter((g) => g.moves.length >= 26 && g.id !== 'opera-game');
+    return opera ? [opera, ...rest] : sorted;
   }, [drillId]);
 
   const [selectedGame, setSelectedGame] = useState<MasterMiniature>(
@@ -128,7 +131,7 @@ export function MiniatureFollower({
 
   useEffect(() => {
     const first = filteredGames[0] ?? MASTER_MINIATURES[0];
-    setBlindWindow(drillId === 'short-miniatures' ? 4 : 99);
+    setBlindWindow(drillId === 'short-miniatures' ? 4 : drillId === 'mid-miniatures' ? 6 : 99);
     setSheetMode(drillId === 'short-miniatures' ? 'full' : 'last-2');
     resetGame(first);
     return () => soundEngine.stopSpeech();
@@ -277,7 +280,7 @@ export function MiniatureFollower({
   };
 
   return (
-    <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
         subtitle={
@@ -291,24 +294,40 @@ export function MiniatureFollower({
       />
 
       {summary ? (
-        <SessionSummary
-          drillId={drillId}
-          record={summary}
-          onRepeat={() => resetGame(selectedGame)}
-          onDone={onBack}
-          onNextStep={onNextStep}
-        />
+        <div className="flex-1 overflow-y-auto">
+          {sheetMode !== 'audio-only' && (
+            <div className="max-w-lg mx-auto px-4 pt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetMode('audio-only');
+                  resetGame(selectedGame);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl border border-[var(--accent-ring)] bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] text-xs font-semibold cursor-pointer"
+              >
+                Replay “{selectedGame.title}” Audio-Only (no move sheet)
+              </button>
+            </div>
+          )}
+          <SessionSummary
+            drillId={drillId}
+            record={summary}
+            onRepeat={() => resetGame(selectedGame)}
+            onDone={onBack}
+            onNextStep={onNextStep}
+          />
+        </div>
       ) : (
-        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 space-y-4">
+        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
           {/* Compact inline game + sheet controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
             <select
               value={selectedGame.id}
               onChange={(e) => {
                 const found = filteredGames.find((g) => g.id === e.target.value);
                 if (found) resetGame(found);
               }}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] shrink-0"
             >
               {filteredGames.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -317,34 +336,32 @@ export function MiniatureFollower({
               ))}
             </select>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-1">
-                {(
-                  [
-                    ['full', 'Full sheet'],
-                    ['last-2', 'Last 2'],
-                    ['audio-only', 'Audio'],
-                  ] as const
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setSheetMode(m)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                      sheetMode === m
-                        ? 'bg-[var(--accent-ring)] text-white'
-                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+            <div className="flex gap-1 shrink-0">
+              {(
+                [
+                  ['full', 'Full'],
+                  ['last-2', 'Last 2'],
+                  ['audio-only', 'Audio'],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setSheetMode(m)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    sheetMode === m
+                      ? 'bg-[var(--accent-ring)] text-white'
+                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-            <div className="w-full max-w-[460px] space-y-2">
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
+            <div className="flex flex-col items-center gap-1 shrink-0">
               <ChessBoard
                 pieces={boardMapFromFen(fen)}
                 visibility={boardVisible ? 'normal' : 'blank'}
@@ -354,33 +371,34 @@ export function MiniatureFollower({
                   if (activeCheck?.answerType === 'square') submitCheckAnswer(sq);
                 }}
                 interactive={activeCheck?.answerType === 'square'}
+                className={
+                  activeCheck
+                    ? 'w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-130px),470px)]'
+                    : 'w-[min(90vw,46dvh,390px)] lg:w-[min(48vw,calc(100dvh-130px),470px)]'
+                }
               />
-              <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)] px-1">
+              <div className="w-full flex items-center justify-between text-[11px] text-[var(--ink-secondary)] px-1">
+                <span>{boardVisible ? 'Verified' : `Blind streak: ${blindStreak}p`}</span>
                 <span>
-                  {boardVisible
-                    ? 'Board revealed for verification'
-                    : `Blind streak: ${blindStreak}p`}
-                </span>
-                <span>
-                  Checks: {checksCorrect}/{checksTotal} · Peeks: {peeksUsed}
+                  Checks {checksCorrect}/{checksTotal} · Peeks {peeksUsed}
                 </span>
               </div>
             </div>
 
-            <div className="w-full max-w-[460px] lg:w-88 flex flex-col gap-3">
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--ink-muted)]">
+            <div className="w-full max-w-[420px] lg:w-88 flex flex-col gap-1.5 shrink-0">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
                     Ply {ply}/{selectedGame.moves.length} · {selectedGame.players}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {ply > 0 && (
                       <button
                         type="button"
                         onClick={() =>
                           void soundEngine.speakSan(selectedGame.moves[ply - 1], settings.speechRate)
                         }
-                        className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         Repeat
@@ -394,7 +412,7 @@ export function MiniatureFollower({
                           setAnchorNote(a.spokenText);
                           if (settings.audioEnabled) soundEngine.speakFreeText(a.spokenText, settings.speechRate);
                         }}
-                        className="inline-flex items-center gap-1 text-xs text-[var(--accent-ring)] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-ring)] cursor-pointer"
                       >
                         <Compass className="w-3.5 h-3.5" />
                         Anchor
@@ -403,12 +421,12 @@ export function MiniatureFollower({
                   </div>
                 </div>
 
-                <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-3 max-h-28 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
+                <div className="font-notation text-[11px] bg-[var(--surface-subtle)] rounded-lg p-2 max-h-14 lg:max-h-24 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
                   {ply === 0 ? (
                     'Starting position. Press Next move to begin.'
                   ) : sheetMode === 'audio-only' && !boardVisible ? (
                     <span className="text-[var(--ink-secondary)] font-sans">
-                      Audio-only mode — press Repeat to hear ply {ply} again.
+                      Audio-only — tap Repeat to hear ply {ply}.
                     </span>
                   ) : sheetMode === 'last-2' && !boardVisible ? (
                     <span>
@@ -431,14 +449,14 @@ export function MiniatureFollower({
                 </div>
 
                 {anchorNote && (
-                  <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)]">
+                  <div className="rounded-lg px-2.5 py-1.5 text-[11px] bg-[var(--accent-ring-soft)] text-[var(--ink-primary)]">
                     {anchorNote}
                   </div>
                 )}
 
                 {checkFeedback && (
                   <div
-                    className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
                       checkFeedback.ok
                         ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                         : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -449,11 +467,11 @@ export function MiniatureFollower({
                 )}
 
                 {activeCheck ? (
-                  <div className="rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] p-3.5 space-y-2">
-                    <div className="text-xs font-semibold text-[var(--accent-amber)]">
-                      Verification check before reveal
+                  <div className="rounded-lg bg-[var(--accent-amber-soft)] border border-[#E8D2AC] px-2.5 py-2">
+                    <div className="text-[11px] font-semibold text-[var(--accent-amber)]">
+                      Verification check
                     </div>
-                    <p className="text-sm font-medium text-[var(--ink-primary)] m-0">
+                    <p className="text-xs font-medium text-[var(--ink-primary)] m-0">
                       {activeCheck.question}
                     </p>
                   </div>
@@ -462,22 +480,22 @@ export function MiniatureFollower({
                     <button
                       type="button"
                       onClick={stepNextPly}
-                      className="flex-1 py-3 px-4 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <SkipForward className="w-4 h-4" />
                       {ply >= selectedGame.moves.length
                         ? 'Finish miniature'
                         : boardVisible && ply > 0
-                          ? 'Hide board & next move'
+                          ? 'Hide & next move'
                           : 'Next move'}
                     </button>
                     {!boardVisible && ply > 0 && (
                       <button
                         type="button"
                         onClick={triggerManualPeek}
-                        className="px-3.5 py-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1 cursor-pointer"
                       >
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-3.5 h-3.5" />
                         Peek
                       </button>
                     )}
@@ -494,16 +512,13 @@ export function MiniatureFollower({
                     placeholder={
                       activeCheck.answerType === 'san'
                         ? 'Enter move (e.g. Rd8)'
-                        : 'Tap square on keypad or board'
+                        : 'Tap square or board'
                     }
                   />
                   <VoiceControl
+                    compact
                     onTranscript={handleVoice}
-                    hint={
-                      activeCheck.answerType === 'san'
-                        ? 'Speak the move'
-                        : 'Speak the square (e.g. "f3")'
-                    }
+                    hint={activeCheck.answerType === 'san' ? 'Speak move' : 'Speak square'}
                   />
                 </>
               )}

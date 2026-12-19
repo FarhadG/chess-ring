@@ -190,26 +190,28 @@ export function SnapshotMemoryDrill({
     .map((p) => `${getPieceName(p.type)} ${p.square}`);
 
   return (
-    <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
+    <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
-        title="Snapshot Memory (5 Pieces)"
-        subtitle={!summary ? `Step 10 · Position ${posIndex + 1} of ${POSITIONS_PER_RUN}` : 'Step 10'}
+        title="6-Piece Snapshots"
+        subtitle={!summary ? `Step 12 · Position ${posIndex + 1} of ${POSITIONS_PER_RUN}` : 'Step 12'}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
       />
 
       {summary ? (
-        <SessionSummary
-          drillId="snapshot-memory"
-          record={summary}
-          onRepeat={() => resetSession()}
-          onDone={onBack}
-          onNextStep={onNextStep}
-        />
+        <div className="flex-1 overflow-y-auto">
+          <SessionSummary
+            drillId="snapshot-memory"
+            record={summary}
+            onRepeat={() => resetSession()}
+            onDone={onBack}
+            onNextStep={onNextStep}
+          />
+        </div>
       ) : (
-        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 space-y-4">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
+          <div className="shrink-0 flex gap-1 overflow-x-auto">
             {(
               [
                 ['tokens', 'Colored Tokens (5p)'],
@@ -221,7 +223,7 @@ export function SnapshotMemoryDrill({
                 key={m}
                 type="button"
                 onClick={() => resetSession(m)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   mode === m
                     ? 'bg-[var(--accent-ring)] text-white'
                     : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
@@ -232,76 +234,79 @@ export function SnapshotMemoryDrill({
             ))}
           </div>
 
-          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-            <div className="w-full max-w-[460px]">
-              {phase === 'study' && mode === 'text' ? (
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-4">
-                  <div className="text-sm font-semibold text-[var(--ink-primary)]">
-                    Build this position in your head (no diagram)
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-[var(--surface-subtle)]">
-                    <div className="text-xs font-semibold text-[var(--ink-muted)] mb-1">White</div>
-                    <div className="font-notation text-sm text-[var(--ink-primary)]">
-                      {whiteList.join(', ')}
-                    </div>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
-                    <div className="text-xs font-semibold text-[#9EB0A5] mb-1">Black</div>
-                    <div className="font-notation text-sm">{blackList.join(', ')}</div>
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2.5 lg:gap-6">
+            {phase === 'study' && mode === 'text' ? (
+              <div className="w-full max-w-[400px] bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
+                <div className="text-xs font-semibold text-[var(--ink-primary)]">
+                  Build this position in your head (no diagram)
+                </div>
+                <div className="p-3 rounded-xl bg-[var(--surface-subtle)]">
+                  <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">White</div>
+                  <div className="font-notation text-xs text-[var(--ink-primary)]">
+                    {whiteList.join(', ')}
                   </div>
                 </div>
-              ) : (
-                <ChessBoard
-                  pieces={boardMapFromFen(task.fen)}
-                  visibility={phase === 'study' || phase === 'reveal' ? 'normal' : probeVis}
-                  showCoordinates={settings.showCoordinates}
-                  onSquareClick={(sq) => {
-                    if (phase === 'probe' && currentProbe?.answerType === 'square') {
-                      submitAnswer(sq);
-                    }
-                  }}
-                  interactive={phase === 'probe' && currentProbe?.answerType === 'square'}
-                />
-              )}
-            </div>
+                <div className="p-3 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
+                  <div className="text-[11px] font-semibold text-[#9EB0A5] mb-0.5">Black</div>
+                  <div className="font-notation text-xs">{blackList.join(', ')}</div>
+                </div>
+              </div>
+            ) : (
+              <ChessBoard
+                pieces={boardMapFromFen(task.fen)}
+                visibility={phase === 'study' || phase === 'reveal' ? 'normal' : probeVis}
+                showCoordinates={settings.showCoordinates}
+                onSquareClick={(sq) => {
+                  if (phase === 'probe' && currentProbe?.answerType === 'square') {
+                    submitAnswer(sq);
+                  }
+                }}
+                interactive={phase === 'probe' && currentProbe?.answerType === 'square'}
+                className={
+                  phase === 'probe'
+                    ? 'w-[min(86vw,35dvh,330px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
+                    : 'w-[min(90vw,50dvh,400px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
+                }
+              />
+            )}
 
-            <div className="w-full max-w-[460px] lg:w-84 flex flex-col gap-3">
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-3">
+            <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-2 shrink-0">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
                 {phase === 'study' && (
                   <>
-                    <div className="text-sm font-bold text-[var(--ink-primary)]">
-                      {mode === 'text'
-                        ? 'Anchor the piece list mentally'
-                        : `Memorize position (${studySecondsLeft}s)`}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                        {mode === 'text' ? 'Anchor the pieces mentally' : `Memorize (${studySecondsLeft}s)`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhase('probe');
+                          probeAtRef.current = Date.now();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        Hide & test
+                      </button>
                     </div>
-                    <p className="text-xs text-[var(--ink-secondary)] m-0 leading-relaxed">
-                      Chunk by relationships: note both kings, which pieces line up on files or diagonals, and any piece under attack.
+                    <p className="text-[11px] text-[var(--ink-secondary)] m-0">
+                      Chunk by kings, file/diagonal alignments, and hanging pieces.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhase('probe');
-                        probeAtRef.current = Date.now();
-                      }}
-                      className="w-full py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <EyeOff className="w-4 h-4" />
-                      Hide & test now
-                    </button>
                   </>
                 )}
 
                 {phase === 'probe' && currentProbe && (
                   <>
-                    <div className="text-xs font-medium text-[var(--ink-muted)]">
+                    <div className="text-[11px] font-medium text-[var(--ink-muted)]">
                       Probe {probeIndex + 1} of {task.probes.length}
                     </div>
-                    <p className="text-sm font-semibold text-[var(--ink-primary)] m-0">
+                    <p className="text-xs sm:text-sm font-semibold text-[var(--ink-primary)] m-0">
                       {currentProbe.question}
                     </p>
                     {feedback && (
                       <div
-                        className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
                           feedback.ok
                             ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                             : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -315,21 +320,18 @@ export function SnapshotMemoryDrill({
                 )}
 
                 {phase === 'reveal' && (
-                  <>
-                    <div className="text-sm font-bold text-[var(--ink-primary)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
                       Position verified
-                    </div>
-                    <p className="text-xs text-[var(--ink-secondary)] m-0">
-                      Compare your mental image against the revealed board before moving to the next snapshot.
-                    </p>
+                    </span>
                     <button
                       type="button"
                       onClick={advancePosition}
-                      className="w-full py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-sm font-semibold cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-xs font-semibold cursor-pointer"
                     >
                       {posIndex + 1 >= POSITIONS_PER_RUN ? 'View summary' : 'Next snapshot'}
                     </button>
-                  </>
+                  </div>
                 )}
               </div>
 
@@ -344,14 +346,14 @@ export function SnapshotMemoryDrill({
                     />
                   )}
                   {currentProbe.answerType === 'piece' && (
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5">
                       {PIECE_CHOICES.map((p) => (
                         <button
                           key={p}
                           type="button"
                           disabled={Boolean(feedback)}
                           onClick={() => submitAnswer(p)}
-                          className="py-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--accent-ring-soft)] text-sm font-semibold text-[var(--ink-primary)] capitalize cursor-pointer"
+                          className="py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--accent-ring-soft)] text-xs sm:text-sm font-semibold text-[var(--ink-primary)] capitalize cursor-pointer"
                         >
                           {p}
                         </button>
@@ -359,12 +361,12 @@ export function SnapshotMemoryDrill({
                     </div>
                   )}
                   {currentProbe.answerType === 'yesno' && (
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         disabled={Boolean(feedback)}
                         onClick={() => submitAnswer('no')}
-                        className="py-3.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] text-sm font-semibold text-[var(--ink-primary)] cursor-pointer"
+                        className="py-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] text-sm font-semibold text-[var(--ink-primary)] cursor-pointer"
                       >
                         No
                       </button>
@@ -372,19 +374,20 @@ export function SnapshotMemoryDrill({
                         type="button"
                         disabled={Boolean(feedback)}
                         onClick={() => submitAnswer('yes')}
-                        className="py-3.5 rounded-xl bg-[var(--accent-ring)] text-white text-sm font-semibold cursor-pointer"
+                        className="py-3 rounded-xl bg-[var(--accent-ring)] text-white text-sm font-semibold cursor-pointer"
                       >
                         Yes
                       </button>
                     </div>
                   )}
                   <VoiceControl
+                    compact
                     onTranscript={handleVoice}
                     hint={
                       currentProbe.answerType === 'square'
-                        ? 'Speak square (e.g. "d6")'
+                        ? 'Speak square'
                         : currentProbe.answerType === 'piece'
-                          ? 'Say piece name (e.g. "Rook")'
+                          ? 'Say piece name'
                           : 'Say "Yes" or "No"'
                     }
                   />
