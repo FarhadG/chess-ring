@@ -221,10 +221,10 @@ export function PathPage({
                           />
                         )}
 
-                        {/* Vertical line below circle center */}
+                        {/* Vertical line below circle center (extends across row bottom padding) */}
                         {!isLastInStage && (
                           <div
-                            className={`absolute top-7 bottom-0 left-1/2 -translate-x-1/2 w-0.5 ${
+                            className={`absolute top-7 -bottom-3 left-1/2 -translate-x-1/2 w-0.5 ${
                               isDone ? 'bg-[var(--accent-ring)]' : 'bg-[var(--border-strong)]'
                             }`}
                           />
