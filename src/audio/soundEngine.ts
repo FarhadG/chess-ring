@@ -48,9 +48,10 @@ class SoundEngine {
       try {
         const ctx = this.ensureContext();
         if (!ctx) return false;
+        const base = import.meta.env.BASE_URL || '/';
         const [manifestRes, audioRes] = await Promise.all([
-          fetch('/audio/notation-sprite.json'),
-          fetch('/audio/notation-sprite.mp3'),
+          fetch(`${base}audio/notation-sprite.json`),
+          fetch(`${base}audio/notation-sprite.mp3`),
         ]);
         if (!manifestRes.ok || !audioRes.ok) return false;
         this.manifest = (await manifestRes.json()) as SpriteManifest;

@@ -105,7 +105,8 @@ class StockfishService {
 
     this.initPromise = new Promise<boolean>((resolve) => {
       try {
-        const w = new Worker('/engine/stockfish-19-lite-single.js');
+        const base = import.meta.env.BASE_URL || '/';
+        const w = new Worker(`${base}engine/stockfish-19-lite-single.js`);
         this.worker = w;
 
         const timeout = window.setTimeout(() => {

@@ -143,3 +143,33 @@ export interface ExportBundle {
   sessions: SessionRecord[];
   squareStats: Record<string, SquareStat>;
 }
+
+export interface ProgressCheckpoint {
+  id: string;
+  name: string;
+  createdAt: number;
+  sessionsCount: number;
+  bundle: ExportBundle;
+}
+
+export interface ActiveGameSnapshot {
+  mode: 'mini-game' | 'token-game' | 'blindfold-game';
+  setupId?: string;
+  fen: string;
+  pgn: string;
+  history: string[];
+  lastMovedPlyBySquare: Record<string, number>;
+  lastMove: { from: string; to: string } | null;
+  visibility: VisibilityMode;
+  playerColor: Color;
+  botElo: number;
+  peekBudget: number;
+  autoRevealEvery: number;
+  peeksUsed: number;
+  illegalAttempts: number;
+  blindStreak: number;
+  maxBlindStreak: number;
+  mistakeNotes: string[];
+  startedAt: number;
+  updatedAt: number;
+}

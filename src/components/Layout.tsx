@@ -17,6 +17,8 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Compass }> = [
   { id: 'log', label: '90-Day Log', icon: BarChart3 },
 ];
 
+const ICON_SRC = `${import.meta.env.BASE_URL}icon.svg`;
+
 export function Layout({
   activeTab,
   onSelectTab,
@@ -30,7 +32,7 @@ export function Layout({
       {/* Desktop Left Rail */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] px-4 py-6 sticky top-0 h-screen">
         <div className="flex items-center gap-2.5 px-2 mb-8">
-          <img src="/icon.svg" alt="" className="w-8 h-8 rounded-lg" />
+          <img src={ICON_SRC} alt="" className="w-8 h-8 rounded-lg" />
           <div>
             <div className="font-bold text-base tracking-tight text-[var(--ink-primary)] leading-none">
               ChessRing
@@ -81,7 +83,7 @@ export function Layout({
       {/* Mobile Top Brand Bar */}
       <header className="lg:hidden flex items-center justify-between px-4 py-3 bg-[var(--surface-panel)] border-b border-[var(--border-subtle)] sticky top-0 z-20">
         <div className="flex items-center gap-2">
-          <img src="/icon.svg" alt="" className="w-7 h-7 rounded-md" />
+          <img src={ICON_SRC} alt="" className="w-7 h-7 rounded-md" />
           <span className="font-bold text-base tracking-tight text-[var(--ink-primary)]">
             ChessRing
           </span>

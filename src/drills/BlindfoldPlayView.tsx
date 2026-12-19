@@ -10,6 +10,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type {
+  ActiveGameSnapshot,
   Color,
   DrillId,
   PieceType,
@@ -18,6 +19,7 @@ import type {
   VisibilityMode,
 } from '../types/chess';
 import { MINI_GAME_SETUPS, type MiniGameSetup } from '../data/endgames';
+import { clearActiveGame, saveActiveGame } from '../storage/db';
 import { stockfishEngine } from '../engine/stockfishEngine';
 import {
   buildVerbalAnchor,
@@ -35,6 +37,7 @@ import { VoiceControl } from '../components/VoiceControl';
 interface BlindfoldPlayViewProps {
   mode: 'mini-game' | 'token-game' | 'blindfold-game';
   settings: UserSettings;
+  resumeSnapshot?: ActiveGameSnapshot | null;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
@@ -51,6 +54,7 @@ const VIS_LABELS: Record<VisibilityMode, string> = {
 export function BlindfoldPlayView({
   mode,
   settings,
+  resumeSnapshot = null,
   onComplete,
   onBack,
   onToggleAudio,
@@ -62,35 +66,91 @@ export function BlindfoldPlayView({
         ? 'neutral-tokens'
         : 'blank';
 
-  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(MINI_GAME_SETUPS[0]);
-  const [visibility, setVisibility] = useState<VisibilityMode>(defaultVis);
-  const [playerColor, setPlayerColor] = useState<Color>('w');
-  const [botElo, setBotElo] = useState<number>(settings.preferredBotElo);
-  const [peekBudget, setPeekBudget] = useState<number>(mode === 'blindfold-game' ? 3 : 5);
-  const [autoRevealEvery, setAutoRevealEvery] = useState<number>(0); // 0 = off, else every N full moves
+  const resuming = Boolean(resumeSnapshot && resumeSnapshot.mode === mode);
+  const initialSetup =
+    (resuming && resumeSnapshot?.setupId
+      ? MINI_GAME_SETUPS.find((s) => s.id === resumeSnapshot.setupId)
+      : null) ?? MINI_GAME_SETUPS[0];
 
-  const [started, setStarted] = useState(false);
-  const [fen, setFen] = useState<string>(() => new Chess().fen());
-  const [history, setHistory] = useState<string[]>([]);
-  const [lastMovedPlyBySquare, setLastMovedPlyBySquare] = useState<Record<string, number>>({});
-  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(initialSetup);
+  const [visibility, setVisibility] = useState<VisibilityMode>(
+    resuming && resumeSnapshot ? resumeSnapshot.visibility : defaultVis,
+  );
+  const [playerColor, setPlayerColor] = useState<Color>(
+    resuming && resumeSnapshot ? resumeSnapshot.playerColor : 'w',
+  );
+  const [botElo, setBotElo] = useState<number>(
+    resuming && resumeSnapshot ? resumeSnapshot.botElo : settings.preferredBotElo,
+  );
+  const [peekBudget, setPeekBudget] = useState<number>(
+    resuming && resumeSnapshot
+      ? resumeSnapshot.peekBudget
+      : mode === 'blindfold-game'
+        ? 3
+        : 5,
+  );
+  const [autoRevealEvery, setAutoRevealEvery] = useState<number>(
+    resuming && resumeSnapshot ? resumeSnapshot.autoRevealEvery : 0,
+  );
+
+  const [started, setStarted] = useState(resuming);
+  const [fen, setFen] = useState<string>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.fen : new Chess().fen(),
+  );
+  const [history, setHistory] = useState<string[]>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.history : [],
+  );
+  const [lastMovedPlyBySquare, setLastMovedPlyBySquare] = useState<Record<string, number>>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.lastMovedPlyBySquare : {},
+  );
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.lastMove : null,
+  );
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [botThinking, setBotThinking] = useState(false);
 
   // Peeks, lifelines, telemetry
   const [tempRevealMode, setTempRevealMode] = useState<'none' | 'normal' | 'tokens'>('none');
-  const [peeksUsed, setPeeksUsed] = useState(0);
-  const [illegalAttempts, setIllegalAttempts] = useState(0);
-  const [blindStreak, setBlindStreak] = useState(0);
-  const [maxBlindStreak, setMaxBlindStreak] = useState(0);
+  const [peeksUsed, setPeeksUsed] = useState(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.peeksUsed : 0,
+  );
+  const [illegalAttempts, setIllegalAttempts] = useState(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.illegalAttempts : 0,
+  );
+  const [blindStreak, setBlindStreak] = useState(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.blindStreak : 0,
+  );
+  const [maxBlindStreak, setMaxBlindStreak] = useState(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.maxBlindStreak : 0,
+  );
   const [anchorMessage, setAnchorMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [mistakeNotes, setMistakeNotes] = useState<string[]>([]);
+  const [mistakeNotes, setMistakeNotes] = useState<string[]>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.mistakeNotes : [],
+  );
   const [queryOpen, setQueryOpen] = useState(false);
   const [summary, setSummary] = useState<SessionRecord | null>(null);
 
-  const chessRef = useRef<Chess>(new Chess());
-  const startedAtRef = useRef<number>(Date.now());
+  const chessRef = useRef<Chess>(
+    (() => {
+      const c = new Chess();
+      if (resuming && resumeSnapshot) {
+        if (resumeSnapshot.pgn) {
+          try {
+            c.loadPgn(resumeSnapshot.pgn);
+            return c;
+          } catch {
+            // fallback to fen
+          }
+        }
+        c.load(resumeSnapshot.fen);
+      }
+      return c;
+    })(),
+  );
+  const startedAtRef = useRef<number>(
+    resuming && resumeSnapshot ? resumeSnapshot.startedAt : Date.now(),
+  );
   const revealTimerRef = useRef<number | null>(null);
   const finishedRef = useRef(false);
 
@@ -123,6 +183,52 @@ export function BlindfoldPlayView({
     };
   }, []);
 
+  // Auto-save active game state after every change so mobile refreshes never lose a game
+  useEffect(() => {
+    if (!started || summary || finishedRef.current) return;
+    if (history.length === 0 && mode !== 'mini-game') return;
+    saveActiveGame({
+      mode,
+      setupId: mode === 'mini-game' ? selectedSetup.id : undefined,
+      fen,
+      pgn: chessRef.current.pgn(),
+      history,
+      lastMovedPlyBySquare,
+      lastMove,
+      visibility,
+      playerColor,
+      botElo,
+      peekBudget,
+      autoRevealEvery,
+      peeksUsed,
+      illegalAttempts,
+      blindStreak,
+      maxBlindStreak,
+      mistakeNotes,
+      startedAt: startedAtRef.current,
+      updatedAt: Date.now(),
+    });
+  }, [
+    autoRevealEvery,
+    blindStreak,
+    botElo,
+    fen,
+    history,
+    illegalAttempts,
+    lastMove,
+    lastMovedPlyBySquare,
+    maxBlindStreak,
+    mistakeNotes,
+    mode,
+    peekBudget,
+    peeksUsed,
+    playerColor,
+    selectedSetup.id,
+    started,
+    summary,
+    visibility,
+  ]);
+
   const flashBoard = useCallback((kind: 'normal' | 'tokens', durationMs = 2600) => {
     if (revealTimerRef.current) window.clearTimeout(revealTimerRef.current);
     setTempRevealMode(kind);
@@ -135,6 +241,7 @@ export function BlindfoldPlayView({
     (result: 'win' | 'loss' | 'draw' | 'completed') => {
       if (finishedRef.current) return;
       finishedRef.current = true;
+      clearActiveGame();
 
       const totalPlayerMoves = Math.max(1, Math.ceil(history.length / 2));
       const cleanRatio = Math.max(
@@ -260,6 +367,7 @@ export function BlindfoldPlayView({
 
   const startNewGame = () => {
     void soundEngine.preload();
+    clearActiveGame();
     const initialFen =
       mode === 'mini-game' ? selectedSetup.fen : new Chess().fen();
     const c = new Chess(initialFen);

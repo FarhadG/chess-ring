@@ -1,15 +1,22 @@
 import { BookOpen, EyeOff, Grid2X2, Swords, Volume2 } from 'lucide-react';
-import type { DrillId, UserSettings } from '../types/chess';
+import type { ActiveGameSnapshot, DrillId, UserSettings } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { soundEngine } from '../audio/soundEngine';
 
 interface PlayPageProps {
   settings: UserSettings;
+  activeGame: ActiveGameSnapshot | null;
+  onResumeGame: () => void;
+  onDiscardGame: () => void;
   onUpdateSettings: (partial: Partial<UserSettings>) => void;
   onStartDrill: (drillId: DrillId) => void;
 }
 
 export function PlayPage({
   settings,
+  activeGame,
+  onResumeGame,
+  onDiscardGame,
   onUpdateSettings,
   onStartDrill,
 }: PlayPageProps) {
@@ -64,6 +71,35 @@ export function PlayPage({
           Every play mode runs locally in your browser with Stockfish WASM and pre-recorded notation audio, so you can play offline on commutes.
         </p>
       </header>
+
+      {activeGame && (
+        <div className="bg-[var(--accent-amber-soft)] border border-[#E5CFA6] rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-bold text-[var(--ink-primary)]">
+              Unfinished {DRILLS[activeGame.mode].shortTitle} saved
+            </div>
+            <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
+              {activeGame.history.length} plies played · {activeGame.visibility} · {activeGame.botElo} Elo
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onDiscardGame}
+              className="px-3 py-1.5 rounded-lg border border-[#D4BC91] text-xs font-medium text-[var(--ink-secondary)] cursor-pointer bg-transparent"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              onClick={onResumeGame}
+              className="px-3.5 py-1.5 rounded-lg bg-[var(--accent-amber)] text-white text-xs font-semibold cursor-pointer"
+            >
+              Resume
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
         {modes.map(({ id, title, subtitle, icon: Icon, cta }) => (

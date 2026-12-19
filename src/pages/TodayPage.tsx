@@ -8,7 +8,12 @@ import {
   Play,
   RefreshCw,
 } from 'lucide-react';
-import type { DrillId, SessionRecord, UserSettings } from '../types/chess';
+import type {
+  ActiveGameSnapshot,
+  DrillId,
+  SessionRecord,
+  UserSettings,
+} from '../types/chess';
 import {
   buildDailyRing,
   computeAllDrillSrs,
@@ -27,6 +32,9 @@ import { RingVisual } from '../components/RingVisual';
 interface TodayPageProps {
   sessions: SessionRecord[];
   settings: UserSettings;
+  activeGame: ActiveGameSnapshot | null;
+  onResumeGame: () => void;
+  onDiscardGame: () => void;
   onStartDrill: (drillId: DrillId) => void;
   onGoStages: () => void;
 }
@@ -34,6 +42,9 @@ interface TodayPageProps {
 export function TodayPage({
   sessions,
   settings,
+  activeGame,
+  onResumeGame,
+  onDiscardGame,
   onStartDrill,
   onGoStages,
 }: TodayPageProps) {
@@ -131,6 +142,36 @@ export function TodayPage({
           </div>
         </div>
       </section>
+
+      {/* Active unfinished game resume banner */}
+      {activeGame && (
+        <section className="bg-[var(--accent-amber-soft)] border border-[#E5CFA6] rounded-2xl px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[var(--ink-primary)]">
+              Game in progress ({DRILLS[activeGame.mode].shortTitle})
+            </div>
+            <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
+              Move {Math.max(1, Math.ceil(activeGame.history.length / 2))} · {activeGame.visibility} · {activeGame.botElo} Elo · {activeGame.peeksUsed} peeks used
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onDiscardGame}
+              className="px-3 py-1.5 rounded-lg border border-[#D4BC91] bg-transparent text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              onClick={onResumeGame}
+              className="px-3.5 py-1.5 rounded-lg bg-[var(--accent-amber)] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+            >
+              Resume game
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Progressive + Spaced Repetition Daily Ring */}
       <section className="space-y-3">

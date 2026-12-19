@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  ActiveGameSnapshot,
   DrillId,
   NavTab,
   SessionRecord,
@@ -7,7 +8,10 @@ import type {
   UserSettings,
 } from './types/chess';
 import {
+  bootstrapDurableStorage,
+  clearActiveGame,
   DEFAULT_SETTINGS,
+  loadActiveGame,
   loadAllSessions,
   loadSettings,
   loadSquareStats,
@@ -34,6 +38,10 @@ import { BlindfoldPlayView } from './drills/BlindfoldPlayView';
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [activeDrill, setActiveDrill] = useState<DrillId | null>(null);
+  const [resumeSnapshot, setResumeSnapshot] = useState<ActiveGameSnapshot | null>(null);
+  const [savedActiveGame, setSavedActiveGame] = useState<ActiveGameSnapshot | null>(() =>
+    loadActiveGame(),
+  );
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [squareStats, setSquareStats] = useState<Record<string, SquareStat>>({});
@@ -47,10 +55,11 @@ export function App() {
     setSettings(st);
     setSessions(sess);
     setSquareStats(sq);
+    setSavedActiveGame(loadActiveGame());
   }, []);
 
   useEffect(() => {
-    void refreshData();
+    void bootstrapDurableStorage().then(() => refreshData());
   }, [refreshData]);
 
   const handleUpdateSettings = useCallback((partial: Partial<UserSettings>) => {
@@ -79,9 +88,31 @@ export function App() {
     void saveSession(record);
   }, []);
 
+  const handleStartDrill = useCallback((drillId: DrillId) => {
+    setResumeSnapshot(null);
+    setActiveDrill(drillId);
+  }, []);
+
+  const handleResumeGame = useCallback(() => {
+    const snap = loadActiveGame();
+    if (!snap) return;
+    setResumeSnapshot(snap);
+    setActiveDrill(snap.mode);
+  }, []);
+
+  const handleDiscardGame = useCallback(() => {
+    clearActiveGame();
+    setSavedActiveGame(null);
+    setResumeSnapshot(null);
+  }, []);
+
   // Full-viewport drill view (hides bottom nav & sidebar for focus)
   if (activeDrill) {
-    const back = () => setActiveDrill(null);
+    const back = () => {
+      setActiveDrill(null);
+      setResumeSnapshot(null);
+      setSavedActiveGame(loadActiveGame());
+    };
 
     if (activeDrill === 'coordinates') {
       return (
@@ -194,6 +225,7 @@ export function App() {
         <BlindfoldPlayView
           mode={activeDrill}
           settings={settings}
+          resumeSnapshot={resumeSnapshot}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -218,18 +250,24 @@ export function App() {
         <TodayPage
           sessions={sessions}
           settings={settings}
-          onStartDrill={setActiveDrill}
+          activeGame={savedActiveGame}
+          onResumeGame={handleResumeGame}
+          onDiscardGame={handleDiscardGame}
+          onStartDrill={handleStartDrill}
           onGoStages={() => setActiveTab('stages')}
         />
       )}
       {activeTab === 'stages' && (
-        <StagesPage sessions={sessions} onStartDrill={setActiveDrill} />
+        <StagesPage sessions={sessions} onStartDrill={handleStartDrill} />
       )}
       {activeTab === 'play' && (
         <PlayPage
           settings={settings}
+          activeGame={savedActiveGame}
+          onResumeGame={handleResumeGame}
+          onDiscardGame={handleDiscardGame}
           onUpdateSettings={handleUpdateSettings}
-          onStartDrill={setActiveDrill}
+          onStartDrill={handleStartDrill}
         />
       )}
       {activeTab === 'log' && (

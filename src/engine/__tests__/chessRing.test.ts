@@ -37,6 +37,11 @@ import {
   computeAllDrillSrs,
   STAGES,
 } from '../../data/curriculum';
+import {
+  decodeSyncCode,
+  DEFAULT_SETTINGS,
+  encodeSyncCode,
+} from '../../storage/db';
 import type { SessionRecord } from '../../types/chess';
 
 describe('ChessRing geometry helpers', () => {
@@ -286,5 +291,34 @@ describe('Voice parser, verbal narrator, fallback engine, and audio sprite', () 
     ];
     const srsStage2 = computeAllDrillSrs(stage1Done, day1 + 300_000);
     expect(srsStage2['piece-walk'].unlocked).toBe(true);
+  });
+
+  it('roundtrips clipboard sync codes cleanly', () => {
+    const bundle = {
+      version: 1 as const,
+      exportedAt: '2026-12-19T12:00:00.000Z',
+      settings: DEFAULT_SETTINGS,
+      sessions: [
+        {
+          id: 'run-1',
+          drillId: 'coordinates' as const,
+          stage: 1 as const,
+          startedAt: 1000,
+          completedAt: 2000,
+          durationSec: 45,
+          attempts: 20,
+          correct: 19,
+          accuracy: 0.95,
+          avgResponseMs: 1350,
+          mistakeNotes: ['Target g6: tapped f6'],
+        },
+      ],
+      squareStats: {},
+    };
+    const code = encodeSyncCode(bundle);
+    expect(code.startsWith('CR1:')).toBe(true);
+    const decoded = decodeSyncCode(code);
+    expect(decoded.sessions).toHaveLength(1);
+    expect(decoded.sessions[0].drillId).toBe('coordinates');
   });
 });
