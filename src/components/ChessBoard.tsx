@@ -13,10 +13,21 @@ interface ChessBoardProps {
   pieces?: Record<string, BoardPiece>;
   orientation?: Color;
   visibility?: VisibilityMode;
+  /** Neutral colorless wireframe mode: shows grid positions without giving away checkerboard colors. */
+  wireframe?: boolean;
+  /** Opacity for wireframe grid lines/cells (supports fading ghost grid 1.0 -> 0.0). */
+  gridOpacity?: number;
+  /** Optional subset of squares to visually spotlight (dims squares outside this set, e.g. a 4x4 quadrant). */
+  activeRegion?: Set<string> | null;
+  /** Optional subset of squares painted in true dark/light color even when wireframe=true (e.g. during Paint or Reveal). */
+  revealedColorSquares?: Set<string> | null;
   showCoordinates?: boolean;
   selectedSquare?: string | null;
   lastMove?: { from: string; to: string } | null;
-  highlightSquares?: Record<string, 'target' | 'danger' | 'legal' | 'correct' | 'wrong' | 'path'>;
+  highlightSquares?: Record<
+    string,
+    'target' | 'danger' | 'legal' | 'correct' | 'wrong' | 'path' | 'anchor' | 'prompt'
+  >;
   onSquareClick?: (square: Square) => void;
   disabled?: boolean;
   interactive?: boolean;
@@ -26,6 +37,10 @@ export function ChessBoard({
   pieces = {},
   orientation = 'w',
   visibility = 'normal',
+  wireframe = false,
+  gridOpacity = 1,
+  activeRegion = null,
+  revealedColorSquares = null,
   showCoordinates = true,
   selectedSquare = null,
   lastMove = null,
@@ -60,8 +75,13 @@ export function ChessBoard({
             const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
             const hl = highlightSquares[sq];
 
+            const inRegion = !activeRegion || activeRegion.has(sq);
+            const showTrueColor = !wireframe || Boolean(revealedColorSquares?.has(sq));
+
             let bg: string;
-            if (isBlank) {
+            if (!showTrueColor) {
+              bg = inRegion ? '#DDE4DF' : '#ECEFE9';
+            } else if (isBlank) {
               bg = isLight ? 'var(--sq-light-blind)' : 'var(--sq-dark-blind)';
             } else if (isLast) {
               bg = isLight ? 'var(--sq-last-light)' : 'var(--sq-last-dark)';
@@ -73,11 +93,13 @@ export function ChessBoard({
               bg = 'var(--sq-select)';
             }
 
-            const coordColor = isBlank
-              ? '#7C9286'
-              : isLight
-                ? '#4A6654'
-                : '#E7E3D5';
+            const coordColor = !showTrueColor
+              ? '#5D7066'
+              : isBlank
+                ? '#7C9286'
+                : isLight
+                  ? '#4A6654'
+                  : '#E7E3D5';
 
             return (
               <button
@@ -87,13 +109,23 @@ export function ChessBoard({
                 onClick={() => onSquareClick?.(sq)}
                 aria-label={sq}
                 data-square={sq}
-                className="relative flex items-center justify-center p-0 border-0 focus-visible:z-10 transition-colors duration-75"
+                className="relative flex items-center justify-center p-0 focus-visible:z-10 transition-all duration-150"
                 style={{
                   backgroundColor: bg,
+                  border: !showTrueColor
+                    ? `1px solid rgba(93, 112, 102, ${inRegion ? 0.35 * gridOpacity : 0.14 * gridOpacity})`
+                    : '0',
+                  opacity: !inRegion && wireframe ? Math.max(0.28, gridOpacity * 0.45) : !showTrueColor ? Math.max(0.15, gridOpacity) : 1,
                   cursor: interactive && !disabled ? 'pointer' : 'default',
                 }}
               >
                 {/* State overlay */}
+                {hl === 'prompt' && (
+                  <span className="absolute inset-1 rounded-md border-[3px] border-[#B87314] bg-[#B87314]/20 pointer-events-none" />
+                )}
+                {hl === 'anchor' && (
+                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#1F6F50] bg-[#1F6F50]/30 pointer-events-none" />
+                )}
                 {hl === 'target' && (
                   <span className="absolute inset-1.5 rounded-full border-2 border-[#1F6F50] bg-[#1F6F50]/20 pointer-events-none" />
                 )}

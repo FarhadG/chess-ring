@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ALL_SQUARES,
   areOnSameDiagonal,
   areSameColor,
   canKnightReachInTwoMoves,
@@ -10,6 +11,7 @@ import {
   getCollidingSquares,
   getSisterSquare,
   getSquareColor,
+  getSquareVisualAnchor,
 } from '../chessHelpers';
 import {
   generateBinaryGeometryQuestion,
@@ -214,12 +216,20 @@ describe('Voice parser, verbal narrator, fallback engine, and audio sprite', () 
     const dayMs = 24 * 60 * 60 * 1000;
     const day1 = new Date('2026-12-19T10:00:00Z').getTime();
 
-    // Day 1, zero sessions: ONLY coordinates is actionable; square-colors is locked preview; no Stage 2 jump
+    // Day 1, zero sessions: ONLY coordinates is actionable; color-map is locked preview; no Stage 2 jump
     const emptyRing = buildDailyRing([], day1);
     const actionableDay1 = emptyRing.filter((b) => b.kind !== 'locked');
     expect(actionableDay1.map((b) => b.drillId)).toEqual(['coordinates']);
-    expect(emptyRing.some((b) => b.drillId === 'square-colors' && b.kind === 'locked')).toBe(true);
+    expect(emptyRing.some((b) => b.drillId === 'color-map' && b.kind === 'locked')).toBe(true);
     expect(emptyRing.some((b) => b.drillId === 'piece-walk')).toBe(false);
+
+    // Every one of the 64 squares produces an accurate visual landmark anchor
+    for (const sq of ALL_SQUARES) {
+      const anchor = getSquareVisualAnchor(sq);
+      expect(anchor.color).toBe(getSquareColor(sq));
+      expect(anchor.explanation.toLowerCase()).toContain(anchor.color);
+      expect(anchor.anchorSquares.length).toBeGreaterThan(0);
+    }
 
     const mkSession = (
       drillId: SessionRecord['drillId'],
@@ -240,12 +250,13 @@ describe('Voice parser, verbal narrator, fallback engine, and audio sprite', () 
       avgResponseMs,
     });
 
-    // Pass unlock gate (85% / 2.2s) on coordinates -> unlocks square-colors, keeps coordinates in focus
+    // Pass unlock gate (85% / 2.2s) on coordinates -> unlocks color-map (not blind square-colors yet), keeps coordinates in focus
     const s1 = mkSession('coordinates', 1, day1, 0.85, 2200);
     const afterUnlock = computeAllDrillSrs([s1], day1);
     expect(afterUnlock.coordinates.mastered).toBe(false);
     expect(afterUnlock.coordinates.passedUnlockGate).toBe(true);
-    expect(afterUnlock['square-colors'].unlocked).toBe(true);
+    expect(afterUnlock['color-map'].unlocked).toBe(true);
+    expect(afterUnlock['square-colors'].unlocked).toBe(false);
     expect(afterUnlock['same-diagonal'].unlocked).toBe(false);
     expect(afterUnlock['piece-walk'].unlocked).toBe(false);
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import type { SessionRecord, SquareStat, UserSettings } from '../types/chess';
+import { getSquareVisualAnchor } from '../engine/chessHelpers';
 import {
   generateBinaryGeometryQuestion,
   type BinaryGeometryQuestion,
@@ -38,6 +39,7 @@ export function BinaryGeometryDrill({
   const isColorMode = drillId === 'square-colors';
 
   const [eyesClosed, setEyesClosed] = useState(false);
+  const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(isColorMode);
   const [question, setQuestion] = useState<BinaryGeometryQuestion>(() =>
     generateBinaryGeometryQuestion(drillId, squareStats),
   );
@@ -123,24 +125,33 @@ export function BinaryGeometryDrill({
       const nextCorrect = correct + (ok ? 1 : 0);
       const nextMs = totalMs + elapsed;
       const nextIdx = index + 1;
-      const nextMistakes = ok ? mistakes : [...mistakes, question.explanation];
+      const anchor = isColorMode ? getSquareVisualAnchor(question.squares[0]) : null;
+      const explanationText = anchor ? anchor.explanation : question.explanation;
+      const nextMistakes = ok ? mistakes : [...mistakes, explanationText];
 
       setCorrect(nextCorrect);
       setTotalMs(nextMs);
       setIndex(nextIdx);
       setMistakes(nextMistakes);
-      setFeedback({ ok, text: question.explanation, squares: [...question.squares] });
+      setFeedback({ ok, text: explanationText, squares: [...question.squares] });
 
+      const revealPause = ok
+        ? alwaysRevealBoard && !eyesClosed
+          ? 1050
+          : 560
+        : 1650;
       setTimeout(() => {
         advance(nextCorrect, nextMs, nextIdx, nextMistakes);
-      }, ok ? 560 : 1400);
+      }, revealPause);
     },
     [
       advance,
+      alwaysRevealBoard,
       correct,
       eyesClosed,
       feedback,
       index,
+      isColorMode,
       mistakes,
       onRecordSquare,
       question,
@@ -281,9 +292,16 @@ export function BinaryGeometryDrill({
     );
   }
 
-  const revealHighlights: Record<string, 'correct' | 'wrong'> = {};
-  if (feedback && !feedback.ok) {
-    for (const sq of feedback.squares) revealHighlights[sq] = 'wrong';
+  const revealHighlights: Record<string, 'correct' | 'wrong' | 'anchor'> = {};
+  if (feedback && (alwaysRevealBoard || !feedback.ok)) {
+    if (isColorMode && question.squares[0]) {
+      for (const a of getSquareVisualAnchor(question.squares[0]).anchorSquares) {
+        revealHighlights[a] = 'anchor';
+      }
+    }
+    for (const sq of feedback.squares) {
+      revealHighlights[sq] = feedback.ok ? 'correct' : 'wrong';
+    }
   }
 
   return (
@@ -309,14 +327,29 @@ export function BinaryGeometryDrill({
               : `${question.squares[0]}  /  ${question.squares[1]}`}
           </div>
 
-          <button
-            type="button"
-            onClick={() => speakPrompt(question)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
-          >
-            <Volume2 className="w-3.5 h-3.5" />
-            Listen again
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => speakPrompt(question)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              Listen again
+            </button>
+            {isColorMode && (
+              <button
+                type="button"
+                onClick={() => setAlwaysRevealBoard((v) => !v)}
+                className={`text-xs font-medium px-3 py-1.5 rounded-lg border cursor-pointer ${
+                  alwaysRevealBoard
+                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
+                    : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
+                }`}
+              >
+                {alwaysRevealBoard ? 'Visual reveal: On' : 'Visual reveal: Misses only'}
+              </button>
+            )}
+          </div>
 
           {feedback && (
             <div
@@ -331,8 +364,8 @@ export function BinaryGeometryDrill({
             </div>
           )}
 
-          {/* On a miss, briefly show the reference board so the geometry clicks */}
-          {feedback && !feedback.ok && (
+          {/* Show true colored board + landmark anchor on every answer while learning (or on misses) */}
+          {feedback && (alwaysRevealBoard || !feedback.ok) && (
             <div className="max-w-[260px] mx-auto pt-2">
               <ChessBoard
                 showCoordinates

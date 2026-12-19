@@ -18,6 +18,7 @@ import {
   buildDailyRing,
   computeAllDrillSrs,
   computeStreakDays,
+  DRILL_ORDER,
   DRILLS,
   getActiveStage,
   getDayNumber,
@@ -92,7 +93,9 @@ export function TodayPage({
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-5 pt-1 text-sm">
             <div>
               <span className="text-[var(--ink-muted)]">Mastered: </span>
-              <strong className="text-[var(--ink-primary)]">{masteredCount} / 16 drills</strong>
+              <strong className="text-[var(--ink-primary)]">
+                {masteredCount} / {DRILL_ORDER.length} drills
+              </strong>
             </div>
             <div>
               <span className="text-[var(--ink-muted)]">Reviews due: </span>

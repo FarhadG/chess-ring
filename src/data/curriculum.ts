@@ -27,8 +27,15 @@ export const STAGES: StageDefinition[] = [
     id: 1,
     title: 'Board Map & Geometry',
     weeksLabel: 'Weeks 1–2',
-    goal: 'Locate squares, colors, diagonals, and mirrored coordinates without hesitation.',
-    drillIds: ['coordinates', 'square-colors', 'same-color', 'same-diagonal', 'sister-squares'],
+    goal: 'Locate squares, map colors visually, and trace diagonals and mirrored coordinates without hesitation.',
+    drillIds: [
+      'coordinates',
+      'color-map',
+      'square-colors',
+      'same-color',
+      'same-diagonal',
+      'sister-squares',
+    ],
   },
   {
     id: 2,
@@ -69,6 +76,7 @@ export const STAGES: StageDefinition[] = [
 
 export const DRILL_ORDER: DrillId[] = [
   'coordinates',
+  'color-map',
   'square-colors',
   'same-color',
   'same-diagonal',
@@ -115,14 +123,32 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
       description: '92%+ accuracy under 1.8s average',
     },
   },
-  'square-colors': {
-    id: 'square-colors',
+  'color-map': {
+    id: 'color-map',
     stage: 1,
     order: 2,
     prerequisites: ['coordinates'],
-    title: 'Square Colors',
+    title: 'Color Map Bridge',
+    shortTitle: 'Color Map',
+    summary: 'Bridge from visible board to blind colors using a colorless wireframe grid, 4×4 quadrants, active painting, and fading landmarks.',
+    supportsAudioOnly: false,
+    supportsVoice: true,
+    estimatedMinutes: 3,
+    mastery: {
+      minAccuracy: 0.88,
+      unlockAccuracy: 0.78,
+      minSessions: 1,
+      description: '88%+ accuracy mapping colors on wireframe or quadrant',
+    },
+  },
+  'square-colors': {
+    id: 'square-colors',
+    stage: 1,
+    order: 3,
+    prerequisites: ['color-map'],
+    title: 'Square Colors (Blind)',
     shortTitle: 'Square Colors',
-    summary: 'Hear or read a coordinate and call Light or Dark. Includes eyes-closed commute mode.',
+    summary: 'Hear or read a coordinate with no board and call Light or Dark. Includes eyes-closed commute mode.',
     supportsAudioOnly: true,
     supportsVoice: true,
     estimatedMinutes: 3,
@@ -137,7 +163,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'same-color': {
     id: 'same-color',
     stage: 1,
-    order: 3,
+    order: 4,
     prerequisites: ['square-colors'],
     title: 'Same Color Pair',
     shortTitle: 'Same Color',
@@ -156,7 +182,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'same-diagonal': {
     id: 'same-diagonal',
     stage: 1,
-    order: 4,
+    order: 5,
     prerequisites: ['same-color'],
     title: 'Same Diagonal',
     shortTitle: 'Same Diagonal',
@@ -175,7 +201,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'sister-squares': {
     id: 'sister-squares',
     stage: 1,
-    order: 5,
+    order: 6,
     prerequisites: ['same-diagonal'],
     title: 'Sister Squares',
     shortTitle: 'Sister Squares',
@@ -193,7 +219,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'piece-walk': {
     id: 'piece-walk',
     stage: 2,
-    order: 6,
+    order: 7,
     prerequisites: ['coordinates', 'square-colors', 'same-diagonal'],
     title: 'Blind Piece Walk',
     shortTitle: 'Piece Walk',
@@ -211,7 +237,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'shortest-path': {
     id: 'shortest-path',
     stage: 2,
-    order: 7,
+    order: 8,
     prerequisites: ['piece-walk'],
     title: 'Shortest Path',
     shortTitle: 'Shortest Path',
@@ -229,7 +255,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'two-knights': {
     id: 'two-knights',
     stage: 2,
-    order: 8,
+    order: 9,
     prerequisites: ['shortest-path'],
     title: 'Two-Move Knight Reach',
     shortTitle: '2-Move Knight',
@@ -247,7 +273,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'colliding-pieces': {
     id: 'colliding-pieces',
     stage: 2,
-    order: 9,
+    order: 10,
     prerequisites: ['two-knights'],
     title: 'Colliding Pieces',
     shortTitle: 'Collisions',
@@ -265,7 +291,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'safe-navigation': {
     id: 'safe-navigation',
     stage: 2,
-    order: 10,
+    order: 11,
     prerequisites: ['colliding-pieces'],
     title: 'Safe Navigation',
     shortTitle: 'Safe Path',
@@ -283,7 +309,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'mini-game': {
     id: 'mini-game',
     stage: 3,
-    order: 11,
+    order: 12,
     prerequisites: ['piece-walk', 'safe-navigation'],
     title: 'Reduced-Piece Mini-Games',
     shortTitle: 'Mini-Games',
@@ -301,7 +327,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'token-game': {
     id: 'token-game',
     stage: 3,
-    order: 12,
+    order: 13,
     prerequisites: ['mini-game'],
     title: 'Token Full Games',
     shortTitle: 'Token Play',
@@ -319,7 +345,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'memory-tactics': {
     id: 'memory-tactics',
     stage: 4,
-    order: 13,
+    order: 14,
     prerequisites: ['mini-game', 'token-game'],
     title: 'Memory & Textual Tactics',
     shortTitle: 'Memory Tactics',
@@ -337,7 +363,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'stepback-tactics': {
     id: 'stepback-tactics',
     stage: 4,
-    order: 14,
+    order: 15,
     prerequisites: ['memory-tactics'],
     title: 'Stepback Visualization',
     shortTitle: 'Stepback',
@@ -355,7 +381,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'master-miniatures': {
     id: 'master-miniatures',
     stage: 5,
-    order: 15,
+    order: 16,
     prerequisites: ['stepback-tactics'],
     title: 'Master Game Following',
     shortTitle: 'Miniatures',
@@ -374,7 +400,7 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
   'blindfold-game': {
     id: 'blindfold-game',
     stage: 6,
-    order: 16,
+    order: 17,
     prerequisites: ['master-miniatures'],
     title: 'Incremental Blindfold Game',
     shortTitle: 'Blindfold Play',

@@ -313,3 +313,131 @@ export function formatDuration(seconds: number): string {
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
+
+export type QuadrantId = 'a1-d4' | 'e1-h4' | 'a5-d8' | 'e5-h8';
+
+export const QUADRANTS: Array<{
+  id: QuadrantId;
+  label: string;
+  cornerDark: Square;
+  cornerLight: Square;
+  files: number[];
+  ranks: number[];
+}> = [
+  { id: 'a1-d4', label: 'Bottom-left (a1–d4)', cornerDark: 'a1', cornerLight: 'd1', files: [0, 1, 2, 3], ranks: [0, 1, 2, 3] },
+  { id: 'e1-h4', label: 'Bottom-right (e1–h4)', cornerDark: 'e1', cornerLight: 'h1', files: [4, 5, 6, 7], ranks: [0, 1, 2, 3] },
+  { id: 'a5-d8', label: 'Top-left (a5–d8)', cornerDark: 'a5', cornerLight: 'd5', files: [0, 1, 2, 3], ranks: [4, 5, 6, 7] },
+  { id: 'e5-h8', label: 'Top-right (e5–h8)', cornerDark: 'e5', cornerLight: 'h5', files: [4, 5, 6, 7], ranks: [4, 5, 6, 7] },
+];
+
+export function getQuadrantSquares(qId: QuadrantId): Square[] {
+  const q = QUADRANTS.find((x) => x.id === qId) ?? QUADRANTS[0];
+  const out: Square[] = [];
+  for (const r of q.ranks) {
+    for (const f of q.files) {
+      out.push(coordsToSquare(f, r)!);
+    }
+  }
+  return out;
+}
+
+export function getSquareQuadrant(sq: string): (typeof QUADRANTS)[number] {
+  const { file, rank } = squareToCoords(sq);
+  const qf = file < 4 ? 0 : 4;
+  const qr = rank < 4 ? 0 : 4;
+  return QUADRANTS.find((q) => q.files[0] === qf && q.ranks[0] === qr) ?? QUADRANTS[0];
+}
+
+export interface VisualAnchorInfo {
+  color: 'light' | 'dark';
+  anchorLabel: string;
+  explanation: string;
+  anchorSquares: Square[];
+}
+
+/**
+ * Returns a visual landmark explanation (diagonals & 4x4 quadrants — never parity arithmetic)
+ * so learners anchor square color directly to board geometry.
+ */
+export function getSquareVisualAnchor(sq: Square): VisualAnchorInfo {
+  const { file, rank } = squareToCoords(sq);
+  const color = getSquareColor(sq);
+  const mainDarkDiag: Square[] = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'];
+  const mainLightDiag: Square[] = ['h1', 'g2', 'f3', 'e4', 'd5', 'c6', 'b7', 'a8'];
+
+  if (file === rank) {
+    return {
+      color,
+      anchorLabel: 'a1–h8 dark diagonal',
+      explanation: `${sq} sits on the main dark diagonal (a1–h8), so it is dark.`,
+      anchorSquares: mainDarkDiag,
+    };
+  }
+  if (file + rank === 7) {
+    return {
+      color,
+      anchorLabel: 'h1–a8 light diagonal',
+      explanation: `${sq} sits on the main light diagonal (h1–a8), so it is light.`,
+      anchorSquares: mainLightDiag,
+    };
+  }
+  if (Math.abs(file - rank) === 1) {
+    const neighbor = coordsToSquare(rank, rank)!;
+    return {
+      color,
+      anchorLabel: `Next to ${neighbor} (dark)`,
+      explanation: `${sq} sits directly next to ${neighbor} on the dark a1–h8 diagonal, flipping it to light.`,
+      anchorSquares: [neighbor, ...mainDarkDiag],
+    };
+  }
+  if (Math.abs(file + rank - 7) === 1) {
+    const neighbor = coordsToSquare(7 - rank, rank)!;
+    return {
+      color,
+      anchorLabel: `Next to ${neighbor} (light)`,
+      explanation: `${sq} sits directly next to ${neighbor} on the light h1–a8 diagonal, flipping it to dark.`,
+      anchorSquares: [neighbor, ...mainLightDiag],
+    };
+  }
+
+  const q = getSquareQuadrant(sq);
+  const relF = file - q.files[0];
+  const relR = rank - q.ranks[0];
+  if (relF === 0 && relR === 0) {
+    return {
+      color,
+      anchorLabel: `${q.id} corner`,
+      explanation: `${sq} is the bottom-left corner of the ${q.id} quadrant — every 4×4 quadrant starts dark.`,
+      anchorSquares: [q.cornerDark],
+    };
+  }
+  if (relF === relR) {
+    const qDiag = [0, 1, 2, 3].map((i) => coordsToSquare(q.files[0] + i, q.ranks[0] + i)!);
+    return {
+      color,
+      anchorLabel: `${q.id} dark diagonal`,
+      explanation: `${sq} lies on the dark diagonal of the ${q.id} quadrant (starting from ${q.cornerDark}).`,
+      anchorSquares: qDiag,
+    };
+  }
+  if (relF + relR === 3) {
+    const qLightDiag = [0, 1, 2, 3].map((i) => coordsToSquare(q.files[0] + 3 - i, q.ranks[0] + i)!);
+    return {
+      color,
+      anchorLabel: `${q.id} light diagonal`,
+      explanation: `${sq} lies on the light diagonal of the ${q.id} quadrant (starting from ${q.cornerLight}).`,
+      anchorSquares: qLightDiag,
+    };
+  }
+  const qNeighbor = coordsToSquare(q.files[0] + relR, q.ranks[0] + relR)!;
+  const dist = Math.abs(relF - relR);
+  return {
+    color,
+    anchorLabel: `${q.id} quadrant`,
+    explanation:
+      dist === 1
+        ? `${sq} sits one square off ${qNeighbor} (dark in ${q.id}), so it is light.`
+        : `${sq} sits two squares from ${qNeighbor} (dark in ${q.id}), keeping the same dark color.`,
+    anchorSquares: [q.cornerDark, qNeighbor],
+  };
+}

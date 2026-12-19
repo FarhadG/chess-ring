@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
 import type { Color, SessionRecord, SquareStat, UserSettings } from '../types/chess';
+import { getSquareColor } from '../engine/chessHelpers';
 import { pickAdaptiveSquare } from '../engine/drillGenerators';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
@@ -40,6 +41,7 @@ export function CoordinatesDrill({
   const [totalMs, setTotalMs] = useState(0);
   const [mistakes, setMistakes] = useState<string[]>([]);
   const [flash, setFlash] = useState<Record<string, 'correct' | 'wrong'>>({});
+  const [colorEcho, setColorEcho] = useState<{ sq: Square; color: 'light' | 'dark' } | null>(null);
   const [summary, setSummary] = useState<SessionRecord | null>(null);
 
   const startedAtRef = useRef<number>(Date.now());
@@ -103,6 +105,7 @@ export function CoordinatesDrill({
     setCorrect(nextCorrect);
     setTotalMs(nextTotalMs);
     setMistakes(nextMistakes);
+    setColorEcho({ sq: target, color: getSquareColor(target) });
     setFlash(
       isRight
         ? { [sq]: 'correct' }
@@ -267,6 +270,21 @@ export function CoordinatesDrill({
                   <Volume2 className="w-3.5 h-3.5" />
                   Speak again
                 </button>
+              )}
+              {colorEcho && (
+                <div className="mt-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-center gap-2 text-xs text-[var(--ink-secondary)]">
+                  <span
+                    className="w-3.5 h-3.5 rounded-sm border border-black/20 inline-block"
+                    style={{
+                      backgroundColor:
+                        colorEcho.color === 'light' ? 'var(--sq-light)' : 'var(--sq-dark)',
+                    }}
+                  />
+                  <span>
+                    Last: <strong className="font-notation text-[var(--ink-primary)]">{colorEcho.sq}</strong> is{' '}
+                    <strong className="text-[var(--ink-primary)]">{colorEcho.color}</strong>
+                  </span>
+                </div>
               )}
             </div>
 

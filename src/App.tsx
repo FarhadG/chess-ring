@@ -26,6 +26,7 @@ import { StagesPage } from './pages/StagesPage';
 import { PlayPage } from './pages/PlayPage';
 import { LogPage } from './pages/LogPage';
 import { CoordinatesDrill } from './drills/CoordinatesDrill';
+import { ColorMapDrill } from './drills/ColorMapDrill';
 import { BinaryGeometryDrill } from './drills/BinaryGeometryDrill';
 import { SisterSquareDrill } from './drills/SisterSquareDrill';
 import { PieceWalkDrill } from './drills/PieceWalkDrill';
@@ -117,6 +118,19 @@ export function App() {
     if (activeDrill === 'coordinates') {
       return (
         <CoordinatesDrill
+          settings={settings}
+          squareStats={squareStats}
+          onRecordSquare={handleRecordSquare}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+        />
+      );
+    }
+
+    if (activeDrill === 'color-map') {
+      return (
+        <ColorMapDrill
           settings={settings}
           squareStats={squareStats}
           onRecordSquare={handleRecordSquare}
