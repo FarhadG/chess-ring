@@ -304,18 +304,24 @@ export function SnapshotMemoryDrill({
                     <p className="text-xs sm:text-sm font-semibold text-[var(--ink-primary)] m-0">
                       {currentProbe.question}
                     </p>
-                    {feedback && (
-                      <div
-                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
-                          feedback.ok
-                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                        }`}
-                      >
-                        {feedback.ok ? 'Correct — ' : 'Missed — '}
-                        {feedback.msg}
-                      </div>
-                    )}
+                    <div className="h-8 flex items-center">
+                      {feedback ? (
+                        <div
+                          className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium truncate ${
+                            feedback.ok
+                              ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                              : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                          }`}
+                        >
+                          {feedback.ok ? 'Correct — ' : 'Missed — '}
+                          {feedback.msg}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-[var(--ink-muted)]">
+                          Answer from memory without peeking.
+                        </span>
+                      )}
+                    </div>
                   </>
                 )}
 

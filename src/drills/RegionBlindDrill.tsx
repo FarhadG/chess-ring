@@ -478,62 +478,88 @@ export function RegionBlindDrill({
                 From <strong className="font-notation text-base text-[var(--accent-ring)]">{rayTask.source}</strong>, trace{' '}
                 <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the board-edge square.
               </p>
-              {feedback && (
-                <div
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                    feedback.ok
-                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                      : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                  }`}
-                >
-                  {feedback.text}
-                </div>
-              )}
+              <div className="h-9 flex items-center">
+                {feedback ? (
+                  <div
+                    className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                      feedback.ok
+                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                    }`}
+                  >
+                    {feedback.text}
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-[var(--ink-muted)]">
+                    Trace 45° diagonally to the board edge.
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         ) : (
           <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-            {/* Prompt + compact feedback/reveal inside flexible center */}
-            <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center text-center gap-2.5 overflow-hidden">
-              <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">{promptLead}</p>
+            {/* Fixed-slot prompt card: zero vertical jump when feedback or reveal board appears */}
+            <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-4 py-4 sm:py-5 flex flex-col items-center justify-between text-center overflow-hidden">
+              {/* Top anchored prompt block */}
+              <div className="flex flex-col items-center gap-2 shrink-0">
+                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">{promptLead}</p>
 
-              <div className="font-notation text-5xl sm:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none">
-                {question.squares.length === 1
-                  ? question.squares[0]
-                  : `${question.squares[0]} / ${question.squares[1]}`}
+                <div className="font-notation text-5xl sm:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none">
+                  {question.squares.length === 1
+                    ? question.squares[0]
+                    : `${question.squares[0]} / ${question.squares[1]}`}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => speakCurrent(subMode, question, rayTask)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  Listen again
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => speakCurrent(subMode, question, rayTask)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                Listen again
-              </button>
+              {/* Reserved feedback slot (constant height) */}
+              <div className="h-11 w-full max-w-md flex items-center justify-center shrink-0">
+                {feedback ? (
+                  <div
+                    className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium leading-snug line-clamp-2 ${
+                      feedback.ok
+                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                    }`}
+                  >
+                    {feedback.ok ? 'Correct — ' : 'Missed — '}
+                    {feedback.text}
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-[var(--ink-muted)]">
+                    Picture {region.rangeLabel} in your mind before tapping
+                  </span>
+                )}
+              </div>
 
-              {feedback && (
-                <div
-                  className={`rounded-xl px-3 py-2 text-xs sm:text-sm font-medium max-w-md ${
-                    feedback.ok
-                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                      : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                  }`}
-                >
-                  {feedback.ok ? 'Correct — ' : 'Missed — '}
-                  {feedback.text}
-                </div>
-              )}
-
-              {feedback && (alwaysRevealBoard || !feedback.ok) && (
-                <ChessBoard
-                  activeRegion={regionSet}
-                  showCoordinates
-                  highlightSquares={revealHighlights}
-                  interactive={false}
-                  className="w-[min(46vw,22dvh,190px)]"
-                />
-              )}
+              {/* Reserved mini-board reveal slot (constant square footprint) */}
+              <div className="w-[min(46vw,21dvh,185px)] aspect-square shrink-0 flex items-center justify-center">
+                {feedback && (alwaysRevealBoard || !feedback.ok) ? (
+                  <ChessBoard
+                    activeRegion={regionSet}
+                    showCoordinates
+                    highlightSquares={revealHighlights}
+                    interactive={false}
+                    className="w-full"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
+                  >
+                    {alwaysRevealBoard ? 'Board verifies here' : 'Blind recall'}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Bottom Thumb Zone */}
@@ -543,7 +569,7 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(false)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer active:scale-[0.99] ${
+                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors ${
                     isColorMode
                       ? 'bg-[#1F2D26] text-[#F1F5F2] border-[#1F2D26] hover:bg-[#293B32]'
                       : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
@@ -555,7 +581,7 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(true)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer active:scale-[0.99] ${
+                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors ${
                     isColorMode
                       ? 'bg-[#E7E3D5] text-[#141C18] border-[#C9C3B0] hover:bg-[#DDD8C7]'
                       : 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)]'

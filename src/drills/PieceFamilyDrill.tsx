@@ -710,19 +710,25 @@ export function PieceFamilyDrill({
                     )}
                   </div>
 
-                  {walkFeedback && (
-                    <div
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                        walkFeedback.ok
-                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                      }`}
-                    >
-                      {walkFeedback.ok
-                        ? `Correct — ${walkFeedback.expected} (${walkTask.steps.join(' → ')})`
-                        : `Landed on ${walkFeedback.expected} (${walkTask.steps.join(' → ')})`}
-                    </div>
-                  )}
+                  <div className="h-7 flex items-center">
+                    {walkFeedback ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium truncate ${
+                          walkFeedback.ok
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        {walkFeedback.ok
+                          ? `Correct — ${walkFeedback.expected} (${walkTask.steps.join(' → ')})`
+                          : `Landed on ${walkFeedback.expected} (${walkTask.steps.join(' → ')})`}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        {readyForWalkAnswer ? 'Tap the landing square on board or keypad.' : 'Track each step mentally.'}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <SanKeypad
@@ -763,9 +769,9 @@ export function PieceFamilyDrill({
                       {pathVisited.length - 1}/{pathTask.optimalMoves} moves
                     </span>
                   </div>
-                  {pathMsg && (
-                    <div className="text-[11px] font-medium text-[var(--ink-secondary)]">{pathMsg}</div>
-                  )}
+                  <div className="h-5 flex items-center text-[11px] font-medium text-[var(--ink-secondary)] truncate">
+                    {pathMsg ?? `Guide ${pieceName} from ${pathTask.start} to ${pathTask.target} in ${pathTask.optimalMoves} moves.`}
+                  </div>
                 </div>
                 <SanKeypad
                   mode="square"
@@ -778,19 +784,22 @@ export function PieceFamilyDrill({
             </div>
           ) : activeTask === 'check' ? (
             <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2 overflow-hidden">
-                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
-                  Can a <strong>{pieceName}</strong> on{' '}
-                  <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
-                  attack this square in 1 move?
-                </p>
-                <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
-                  {checkTask.from} → {checkTask.target}
+              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-4 py-4 flex flex-col items-center justify-between text-center overflow-hidden">
+                <div className="flex flex-col items-center gap-1.5 shrink-0">
+                  <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
+                    Can a <strong>{pieceName}</strong> on{' '}
+                    <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
+                    attack this square in 1 move?
+                  </p>
+                  <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
+                    {checkTask.from} → {checkTask.target}
+                  </div>
                 </div>
-                {checkFeedback && (
-                  <>
+
+                <div className="h-10 w-full max-w-md flex items-center justify-center shrink-0">
+                  {checkFeedback ? (
                     <div
-                      className={`rounded-xl px-3 py-1.5 text-xs font-medium ${
+                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
                         checkFeedback.ok
                           ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                           : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -798,6 +807,15 @@ export function PieceFamilyDrill({
                     >
                       {checkFeedback.msg}
                     </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--ink-muted)]">
+                      Picture the {pieceName.toLowerCase()}’s lines from {checkTask.from}
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-[min(44vw,21dvh,180px)] aspect-square shrink-0 flex items-center justify-center">
+                  {checkFeedback ? (
                     <ChessBoard
                       showCoordinates
                       interactive={false}
@@ -806,10 +824,17 @@ export function PieceFamilyDrill({
                         ...Object.fromEntries(checkTask.raySquares.map((s) => [s, 'anchor' as const])),
                         [checkTask.target]: checkFeedback.ok ? 'correct' : 'wrong',
                       }}
-                      className="w-[min(44vw,21dvh,180px)]"
+                      className="w-full"
                     />
-                  </>
-                )}
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
+                    >
+                      Board verifies here
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="shrink-0 space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
@@ -817,7 +842,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(checkFeedback)}
                     onClick={() => submitCheck(false)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer"
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer transition-colors"
                   >
                     No
                   </button>
@@ -825,7 +850,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(checkFeedback)}
                     onClick={() => submitCheck(true)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer"
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer transition-colors"
                   >
                     Yes
                   </button>
@@ -835,24 +860,30 @@ export function PieceFamilyDrill({
             </div>
           ) : (
             <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5">
+              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-3">
                 <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
                   Can a Knight travel between these squares in exactly 2 moves?
                 </p>
                 <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
                   {orbitQ.squares[0]} / {orbitQ.squares[1]}
                 </div>
-                {orbitFeedback && (
-                  <div
-                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
-                      orbitFeedback.ok
-                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                    }`}
-                  >
-                    {orbitFeedback.msg}
-                  </div>
-                )}
+                <div className="h-10 w-full max-w-md flex items-center justify-center">
+                  {orbitFeedback ? (
+                    <div
+                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
+                        orbitFeedback.ok
+                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                      }`}
+                    >
+                      {orbitFeedback.msg}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--ink-muted)]">
+                      Hint: 2 Knight hops always land on the same square color.
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="shrink-0 space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
@@ -860,7 +891,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(orbitFeedback)}
                     onClick={() => submitOrbit(false)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer"
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer transition-colors"
                   >
                     No
                   </button>
@@ -868,7 +899,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(orbitFeedback)}
                     onClick={() => submitOrbit(true)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer"
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer transition-colors"
                   >
                     Yes
                   </button>

@@ -131,7 +131,7 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(p)}
-              className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[#EAF0EC] hover:bg-[#DCE6DF] text-[var(--ink-primary)] active:scale-95 cursor-pointer"
+              className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[#EAF0EC] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             >
               {p}
             </button>
@@ -140,7 +140,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('x')}
-            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] active:scale-95 cursor-pointer"
+            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] cursor-pointer"
             title="Capture"
           >
             ×
@@ -149,7 +149,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O')}
-            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[11px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] active:scale-95 cursor-pointer"
+            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[11px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             title="Castle kingside"
           >
             O-O
@@ -158,7 +158,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O-O')}
-            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[10px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] active:scale-95 cursor-pointer"
+            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[10px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             title="Castle queenside"
           >
             O-O-O
@@ -176,7 +176,7 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(f)}
-              className={`font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm active:scale-95 cursor-pointer transition-colors ${
+              className={`font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm cursor-pointer transition-colors ${
                 active
                   ? 'bg-[var(--accent-ring)] text-white'
                   : 'bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)]'
@@ -196,7 +196,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append(r)}
-            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] active:scale-95 cursor-pointer"
+            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
           >
             {r}
           </button>

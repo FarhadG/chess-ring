@@ -107,7 +107,7 @@ export function ChessBoard({
                 onClick={() => onSquareClick?.(sq)}
                 aria-label={sq}
                 data-square={sq}
-                className="relative flex items-center justify-center p-0 focus-visible:z-10 transition-all duration-150"
+                className="relative flex items-center justify-center p-0 focus-visible:z-10 transition-colors duration-100"
                 style={{
                   backgroundColor: bg,
                   border: !showTrueColor

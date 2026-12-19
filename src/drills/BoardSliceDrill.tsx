@@ -585,7 +585,7 @@ export function BoardSliceDrill({
                 </div>
               ) : (
                 <>
-                  {/* Compact Color Map prompt + inline feedback */}
+                  {/* Fixed-height Color Map prompt + inline feedback (zero layout shift on tap) */}
                   <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
@@ -616,18 +616,24 @@ export function BoardSliceDrill({
                       </div>
                     </div>
 
-                    {colorFeedback && (
-                      <div
-                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium leading-snug ${
-                          colorFeedback.ok
-                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                        }`}
-                      >
-                        <strong>{colorFeedback.ok ? 'Correct — ' : 'Missed — '}</strong>
-                        {colorFeedback.explanation}
-                      </div>
-                    )}
+                    <div className="h-9 flex items-center">
+                      {colorFeedback ? (
+                        <div
+                          className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium leading-tight line-clamp-2 ${
+                            colorFeedback.ok
+                              ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                              : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                          }`}
+                        >
+                          <strong>{colorFeedback.ok ? 'Correct — ' : 'Missed — '}</strong>
+                          {colorFeedback.explanation}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-[var(--ink-muted)]">
+                          Amber outline marks the square; color reveals after you answer.
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Dark / Light Action Buttons */}
@@ -636,7 +642,7 @@ export function BoardSliceDrill({
                       type="button"
                       disabled={Boolean(colorFeedback)}
                       onClick={() => submitColorAnswer(false)}
-                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#1F2D26] text-[#F1F5F2] border-[#1F2D26] hover:bg-[#293B32] cursor-pointer active:scale-[0.99]"
+                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#1F2D26] text-[#F1F5F2] border-[#1F2D26] hover:bg-[#293B32] cursor-pointer transition-colors"
                     >
                       Dark
                     </button>
@@ -644,7 +650,7 @@ export function BoardSliceDrill({
                       type="button"
                       disabled={Boolean(colorFeedback)}
                       onClick={() => submitColorAnswer(true)}
-                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#E7E3D5] text-[#141C18] border-[#C9C3B0] hover:bg-[#DDD8C7] cursor-pointer active:scale-[0.99]"
+                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#E7E3D5] text-[#141C18] border-[#C9C3B0] hover:bg-[#DDD8C7] cursor-pointer transition-colors"
                     >
                       Light
                     </button>

@@ -527,17 +527,23 @@ export function PathfinderDrill({
                 <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
                   {knightQ.squares[0]} / {knightQ.squares[1]}
                 </div>
-                {statusMsg && (
-                  <div
-                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
-                      !roundFailed
-                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                    }`}
-                  >
-                    {statusMsg}
-                  </div>
-                )}
+                <div className="h-10 w-full max-w-md flex items-center justify-center">
+                  {statusMsg ? (
+                    <div
+                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
+                        !roundFailed
+                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                      }`}
+                    >
+                      {statusMsg}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--ink-muted)]">
+                      Picture 2 Knight hops from {knightQ.squares[0]}.
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="shrink-0 space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
@@ -563,32 +569,35 @@ export function PathfinderDrill({
             </div>
           ) : isCollideMode ? (
             <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-3.5 flex flex-col items-center justify-center text-center gap-2 overflow-hidden">
-                <p className="text-xs text-[var(--ink-secondary)] m-0">
-                  Name any square both pieces can reach in one move.
-                </p>
-                <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs">
-                  <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
-                    <div className="text-xs font-bold text-[var(--ink-primary)]">
-                      {getPieceName(collideTask.p1.type)}
+              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-3.5 py-3 flex flex-col items-center justify-between text-center overflow-hidden">
+                <div className="flex flex-col items-center gap-2 w-full shrink-0">
+                  <p className="text-xs text-[var(--ink-secondary)] m-0">
+                    Name any square both pieces can reach in one move.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs">
+                    <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
+                      <div className="text-xs font-bold text-[var(--ink-primary)]">
+                        {getPieceName(collideTask.p1.type)}
+                      </div>
+                      <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
+                        {collideTask.p1.square}
+                      </div>
                     </div>
-                    <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
-                      {collideTask.p1.square}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
-                    <div className="text-xs font-bold text-[var(--ink-primary)]">
-                      {getPieceName(collideTask.p2.type)}
-                    </div>
-                    <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
-                      {collideTask.p2.square}
+                    <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
+                      <div className="text-xs font-bold text-[var(--ink-primary)]">
+                        {getPieceName(collideTask.p2.type)}
+                      </div>
+                      <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
+                        {collideTask.p2.square}
+                      </div>
                     </div>
                   </div>
                 </div>
-                {statusMsg && (
-                  <>
+
+                <div className="h-9 w-full max-w-md flex items-center justify-center shrink-0">
+                  {statusMsg ? (
                     <div
-                      className={`rounded-xl px-3 py-1.5 text-xs font-medium ${
+                      className={`w-full rounded-xl px-3 py-1 text-xs font-medium ${
                         !roundFailed
                           ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                           : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -596,6 +605,15 @@ export function PathfinderDrill({
                     >
                       {statusMsg}
                     </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--ink-muted)]">
+                      Picture both pieces’ rays intersecting.
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-[min(42vw,19dvh,165px)] aspect-square shrink-0 flex items-center justify-center">
+                  {statusMsg ? (
                     <ChessBoard
                       showCoordinates
                       interactive={false}
@@ -606,10 +624,17 @@ export function PathfinderDrill({
                       highlightSquares={Object.fromEntries(
                         collideTask.validSquares.map((s) => [s, 'correct' as const]),
                       )}
-                      className="w-[min(42vw,19dvh,165px)]"
+                      className="w-full"
                     />
-                  </>
-                )}
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
+                    >
+                      Board verifies here
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="shrink-0 space-y-1.5">
                 <SanKeypad
@@ -670,17 +695,23 @@ export function PathfinderDrill({
                     </div>
                   )}
 
-                  {statusMsg && (
-                    <div
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                        roundFailed
-                          ? 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                          : 'bg-[var(--surface-subtle)] text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      {statusMsg}
-                    </div>
-                  )}
+                  <div className="h-7 flex items-center">
+                    {statusMsg ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium truncate ${
+                          roundFailed
+                            ? 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                            : 'bg-[var(--surface-subtle)] text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {statusMsg}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)] truncate">
+                        Tap a safe legal square toward {task.target}.
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <SanKeypad
