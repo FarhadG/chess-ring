@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { Compass, Eye, Play, SkipForward, Volume2 } from 'lucide-react';
+import { Compass, Eye, SkipForward, Volume2 } from 'lucide-react';
 import type {
-  DrillSrsState,
+  DrillId,
   SessionRecord,
-  TierLevel,
   UserSettings,
 } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { MASTER_MINIATURES, type MasterMiniature, type MiniatureCheck } from '../data/miniatures';
 import { boardMapFromFen, getPieceName } from '../engine/chessHelpers';
 import { buildVerbalAnchor } from '../engine/verbalNarrator';
@@ -16,25 +16,18 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
-import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
-type MiniatureDrillId =
-  | 'short-miniatures'
-  | 'master-miniatures'
-  | 'audio-miniatures'
-  | 'ring-5-capstone';
-
+type MiniatureDrillId = 'short-miniatures' | 'master-miniatures';
 type SheetMode = 'full' | 'last-2' | 'audio-only';
 
 interface MiniatureFollowerProps {
   drillId: MiniatureDrillId;
   settings: UserSettings;
-  srs?: DrillSrsState;
-  initialTier?: TierLevel;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
+  onNextStep?: (nextId: DrillId) => void;
 }
 
 function buildDynamicCheck(fen: string, ply: number): MiniatureCheck {
@@ -74,61 +67,36 @@ function buildDynamicCheck(fen: string, ply: number): MiniatureCheck {
 export function MiniatureFollower({
   drillId,
   settings,
-  srs,
-  initialTier,
   onComplete,
   onBack,
   onToggleAudio,
+  onNextStep,
 }: MiniatureFollowerProps) {
-  const isCapstone = drillId === 'ring-5-capstone';
-  const defaultTier: TierLevel = isCapstone ? 3 : (initialTier ?? srs?.recommendedTier ?? 1);
-  const [tier, setTier] = useState<TierLevel>(defaultTier);
-
+  const def = DRILLS[drillId];
   const filteredGames = useMemo(() => {
     const sorted = [...MASTER_MINIATURES].sort((a, b) => a.moves.length - b.moves.length);
-    if (drillId === 'ring-5-capstone') {
-      return sorted.filter((g) => g.id === 'opera-game');
-    }
     if (drillId === 'short-miniatures') {
       return sorted.filter((g) => g.moves.length <= 16);
     }
-    if (drillId === 'master-miniatures') {
-      return sorted.filter((g) => g.moves.length >= 18 && g.moves.length <= 28);
-    }
-    return sorted.filter((g) => g.moves.length >= 30);
+    const opera = sorted.find((g) => g.id === 'opera-game');
+    const rest = sorted.filter((g) => g.moves.length > 16 && g.id !== 'opera-game');
+    return opera ? [opera, ...rest] : rest;
   }, [drillId]);
 
-  const computeDefaults = useCallback(
-    (t: TierLevel): { windowPlies: number; sheet: SheetMode } => {
-      if (drillId === 'ring-5-capstone') return { windowPlies: 99, sheet: 'last-2' };
-      if (drillId === 'short-miniatures') {
-        if (t === 1) return { windowPlies: 2, sheet: 'full' };
-        if (t === 2) return { windowPlies: 4, sheet: 'full' };
-        return { windowPlies: 99, sheet: 'last-2' };
-      }
-      if (drillId === 'master-miniatures') {
-        if (t === 1) return { windowPlies: 4, sheet: 'full' };
-        if (t === 2) return { windowPlies: 6, sheet: 'last-2' };
-        return { windowPlies: 10, sheet: 'audio-only' };
-      }
-      // audio-miniatures
-      return { windowPlies: t === 1 ? 12 : 99, sheet: 'audio-only' };
-    },
-    [drillId],
-  );
-
-  const initDef = computeDefaults(defaultTier);
   const [selectedGame, setSelectedGame] = useState<MasterMiniature>(
     () => filteredGames[0] ?? MASTER_MINIATURES[0],
   );
-  const [blindWindow, setBlindWindow] = useState<number>(initDef.windowPlies);
-  const [sheetMode, setSheetMode] = useState<SheetMode>(initDef.sheet);
-  const [started, setStarted] = useState(false);
+  const [blindWindow, setBlindWindow] = useState<number>(
+    drillId === 'short-miniatures' ? 4 : 99,
+  );
+  const [sheetMode, setSheetMode] = useState<SheetMode>(
+    drillId === 'short-miniatures' ? 'full' : 'last-2',
+  );
 
   const [ply, setPly] = useState(0);
   const [blindStreak, setBlindStreak] = useState(0);
   const [maxBlindStreak, setMaxBlindStreak] = useState(0);
-  const [boardVisible, setBoardVisible] = useState(true);
+  const [boardVisible, setBoardVisible] = useState(false);
   const [activeCheck, setActiveCheck] = useState<MiniatureCheck | null>(null);
   const [checkFeedback, setCheckFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [anchorNote, setAnchorNote] = useState<string | null>(null);
@@ -140,28 +108,7 @@ export function MiniatureFollower({
 
   const startedAtRef = useRef(Date.now());
 
-  const handleSelectTier = (t: TierLevel) => {
-    setTier(t);
-    const d = computeDefaults(t);
-    setBlindWindow(d.windowPlies);
-    setSheetMode(d.sheet);
-  };
-
-  const { fen, lastMove, legalSans } = useMemo(() => {
-    const c = new Chess();
-    let last: { from: string; to: string } | null = null;
-    for (let i = 0; i < ply && i < selectedGame.moves.length; i++) {
-      const m = c.move(selectedGame.moves[i]);
-      if (m) last = { from: m.from, to: m.to };
-    }
-    return { fen: c.fen(), lastMove: last, legalSans: c.moves() };
-  }, [ply, selectedGame]);
-
-  useEffect(() => {
-    return () => soundEngine.stopSpeech();
-  }, []);
-
-  const startGame = (game: MasterMiniature = selectedGame) => {
+  const resetGame = useCallback((game: MasterMiniature) => {
     void soundEngine.preload();
     setSelectedGame(game);
     setPly(0);
@@ -177,8 +124,25 @@ export function MiniatureFollower({
     setMistakes([]);
     setSummary(null);
     startedAtRef.current = Date.now();
-    setStarted(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    const first = filteredGames[0] ?? MASTER_MINIATURES[0];
+    setBlindWindow(drillId === 'short-miniatures' ? 4 : 99);
+    setSheetMode(drillId === 'short-miniatures' ? 'full' : 'last-2');
+    resetGame(first);
+    return () => soundEngine.stopSpeech();
+  }, [drillId, filteredGames, resetGame]);
+
+  const { fen, lastMove, legalSans } = useMemo(() => {
+    const c = new Chess();
+    let last: { from: string; to: string } | null = null;
+    for (let i = 0; i < ply && i < selectedGame.moves.length; i++) {
+      const m = c.move(selectedGame.moves[i]);
+      if (m) last = { from: m.from, to: m.to };
+    }
+    return { fen: c.fen(), lastMove: last, legalSans: c.moves() };
+  }, [ply, selectedGame]);
 
   const finishGame = useCallback(
     (finalTotal: number, finalCorrect: number, finalMax: number, finalPeeks: number, finalMistakes: string[]) => {
@@ -188,7 +152,6 @@ export function MiniatureFollower({
         id: crypto.randomUUID(),
         drillId,
         stage: 5,
-        tier: isCapstone ? 3 : tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -203,7 +166,7 @@ export function MiniatureFollower({
       setSummary(rec);
       onComplete(rec);
     },
-    [drillId, isCapstone, onComplete, tier],
+    [drillId, onComplete],
   );
 
   const stepNextPly = useCallback(() => {
@@ -313,23 +276,14 @@ export function MiniatureFollower({
     setBlindStreak(0);
   };
 
-  const title =
-    drillId === 'ring-5-capstone'
-      ? 'Ring 5 Capstone: Opera Game'
-      : drillId === 'short-miniatures'
-        ? 'Short Traps (8–14 Plies)'
-        : drillId === 'audio-miniatures'
-          ? 'Full Blindfold Replay (30+ Plies)'
-          : 'Classical Miniatures (20–26 Plies)';
-
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
-        title={title}
+        title={def.title}
         subtitle={
-          started && !summary
-            ? `${selectedGame.title} · Ply ${ply}/${selectedGame.moves.length} · ${sheetMode}`
-            : 'Ring 5 · Game Flow'
+          !summary
+            ? `Step ${def.stepCode} · ${selectedGame.title} · Ply ${ply}/${selectedGame.moves.length}`
+            : `Step ${def.stepCode}`
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -340,304 +294,220 @@ export function MiniatureFollower({
         <SessionSummary
           drillId={drillId}
           record={summary}
-          onRepeat={() => startGame(selectedGame)}
+          onRepeat={() => resetGame(selectedGame)}
           onDone={onBack}
+          onNextStep={onNextStep}
         />
-      ) : !started ? (
-        <div className="max-w-2xl mx-auto w-full px-4 py-6 space-y-5">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                {isCapstone
-                  ? 'Follow Morphy’s 1858 Opera Game blindfolded'
-                  : 'Follow forcing master games as a continuous story'}
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                {isCapstone
-                  ? 'Track all 33 plies with at most 1 peek, pass the active checks, and play 17. Rd8# blindfolded to close Ring 5.'
-                  : 'Fade smoothly from the full move sheet to last-2-moves-only to pure audio-only tracking.'}
-              </p>
-            </div>
-
-            {!isCapstone && (
-              <TierSelector
-                drillId={drillId}
-                selectedTier={tier}
-                srs={srs}
-                onSelectTier={handleSelectTier}
-              />
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Move-sheet fade
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      ['full', 'Full sheet'],
-                      ['last-2', 'Last 2'],
-                      ['audio-only', 'Audio only'],
-                    ] as const
-                  ).map(([m, label]) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setSheetMode(m)}
-                      className={`py-2 px-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
-                        sheetMode === m
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Check window
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    [2, '2p'],
-                    [4, '4p'],
-                    [8, '8p'],
-                    [99, 'Full'],
-                  ].map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setBlindWindow(Number(val))}
-                      className={`py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
-                        blindWindow === Number(val)
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[var(--ink-secondary)]">
-                Game selection (sorted by length)
-              </div>
-              <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden">
-                {filteredGames.map((game) => {
-                  const active = selectedGame.id === game.id;
-                  return (
-                    <button
-                      key={game.id}
-                      type="button"
-                      onClick={() => setSelectedGame(game)}
-                      className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                        active ? 'bg-[var(--accent-ring-soft)]' : 'bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[var(--ink-primary)] truncate">
-                          {game.title} ({game.year})
-                        </div>
-                        <div className="text-xs text-[var(--ink-secondary)] truncate">
-                          {game.players} · {game.opening}
-                        </div>
-                      </div>
-                      <span className="font-notation text-xs text-[var(--ink-muted)] shrink-0">
-                        {game.moves.length} plies
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => startGame(selectedGame)}
-              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play className="w-4 h-4" />
-              Start “{selectedGame.title}”
-            </button>
-          </div>
-        </div>
       ) : (
-        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-          <div className="w-full max-w-[460px] space-y-2">
-            <ChessBoard
-              pieces={boardMapFromFen(fen)}
-              visibility={boardVisible ? 'normal' : 'blank'}
-              showCoordinates={settings.showCoordinates}
-              lastMove={boardVisible ? lastMove : null}
-              onSquareClick={(sq) => {
-                if (activeCheck?.answerType === 'square') submitCheckAnswer(sq);
+        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 space-y-4">
+          {/* Compact inline game + sheet controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <select
+              value={selectedGame.id}
+              onChange={(e) => {
+                const found = filteredGames.find((g) => g.id === e.target.value);
+                if (found) resetGame(found);
               }}
-              interactive={activeCheck?.answerType === 'square'}
-            />
-            <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)] px-1">
-              <span>
-                {boardVisible
-                  ? 'Board revealed for verification'
-                  : `Blind streak: ${blindStreak}p`}
-              </span>
-              <span>
-                Checks: {checksCorrect}/{checksTotal} · Peeks: {peeksUsed}
-              </span>
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+            >
+              {filteredGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.title} ({g.moves.length}p)
+                </option>
+              ))}
+            </select>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1">
+                {(
+                  [
+                    ['full', 'Full sheet'],
+                    ['last-2', 'Last 2'],
+                    ['audio-only', 'Audio'],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSheetMode(m)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      sheetMode === m
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="w-full max-w-[460px] lg:w-88 flex flex-col gap-3">
-            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--ink-muted)]">
-                  Ply {ply}/{selectedGame.moves.length} ·{' '}
-                  {sheetMode === 'full'
-                    ? 'Full sheet'
-                    : sheetMode === 'last-2'
-                      ? 'Last 2 moves'
-                      : 'Audio only'}
+          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
+            <div className="w-full max-w-[460px] space-y-2">
+              <ChessBoard
+                pieces={boardMapFromFen(fen)}
+                visibility={boardVisible ? 'normal' : 'blank'}
+                showCoordinates={settings.showCoordinates}
+                lastMove={boardVisible ? lastMove : null}
+                onSquareClick={(sq) => {
+                  if (activeCheck?.answerType === 'square') submitCheckAnswer(sq);
+                }}
+                interactive={activeCheck?.answerType === 'square'}
+              />
+              <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)] px-1">
+                <span>
+                  {boardVisible
+                    ? 'Board revealed for verification'
+                    : `Blind streak: ${blindStreak}p`}
                 </span>
-                <div className="flex items-center gap-2">
-                  {ply > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void soundEngine.speakSan(selectedGame.moves[ply - 1], settings.speechRate)
-                      }
-                      className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] cursor-pointer"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                      Repeat
-                    </button>
-                  )}
-                  {ply > 0 && !boardVisible && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const a = buildVerbalAnchor(fen, selectedGame.moves[ply - 1]);
-                        setAnchorNote(a.spokenText);
-                        if (settings.audioEnabled) soundEngine.speakFreeText(a.spokenText, settings.speechRate);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-[var(--accent-ring)] cursor-pointer"
-                    >
-                      <Compass className="w-3.5 h-3.5" />
-                      Anchor
-                    </button>
+                <span>
+                  Checks: {checksCorrect}/{checksTotal} · Peeks: {peeksUsed}
+                </span>
+              </div>
+            </div>
+
+            <div className="w-full max-w-[460px] lg:w-88 flex flex-col gap-3">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">
+                    Ply {ply}/{selectedGame.moves.length} · {selectedGame.players}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {ply > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void soundEngine.speakSan(selectedGame.moves[ply - 1], settings.speechRate)
+                        }
+                        className="inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)] cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Repeat
+                      </button>
+                    )}
+                    {ply > 0 && !boardVisible && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const a = buildVerbalAnchor(fen, selectedGame.moves[ply - 1]);
+                          setAnchorNote(a.spokenText);
+                          if (settings.audioEnabled) soundEngine.speakFreeText(a.spokenText, settings.speechRate);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs text-[var(--accent-ring)] cursor-pointer"
+                      >
+                        <Compass className="w-3.5 h-3.5" />
+                        Anchor
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-3 max-h-28 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
+                  {ply === 0 ? (
+                    'Starting position. Press Next move to begin.'
+                  ) : sheetMode === 'audio-only' && !boardVisible ? (
+                    <span className="text-[var(--ink-secondary)] font-sans">
+                      Audio-only mode — press Repeat to hear ply {ply} again.
+                    </span>
+                  ) : sheetMode === 'last-2' && !boardVisible ? (
+                    <span>
+                      Recent:{' '}
+                      <strong className="text-[var(--accent-ring)]">
+                        {selectedGame.moves.slice(Math.max(0, ply - 2), ply).join('  ')}
+                      </strong>
+                    </span>
+                  ) : (
+                    selectedGame.moves.slice(0, ply).map((mv, idx) => (
+                      <span
+                        key={idx}
+                        className={idx === ply - 1 ? 'font-bold text-[var(--accent-ring)]' : ''}
+                      >
+                        {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                        {mv}{' '}
+                      </span>
+                    ))
                   )}
                 </div>
-              </div>
 
-              <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-3 max-h-28 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
-                {ply === 0 ? (
-                  'Starting position. Press Next move to begin.'
-                ) : sheetMode === 'audio-only' && !boardVisible ? (
-                  <span className="text-[var(--ink-secondary)] font-sans">
-                    Audio-only mode — press Repeat to hear ply {ply} again.
-                  </span>
-                ) : sheetMode === 'last-2' && !boardVisible ? (
-                  <span>
-                    Recent:{' '}
-                    <strong className="text-[var(--accent-ring)]">
-                      {selectedGame.moves.slice(Math.max(0, ply - 2), ply).join('  ')}
-                    </strong>
-                  </span>
+                {anchorNote && (
+                  <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)]">
+                    {anchorNote}
+                  </div>
+                )}
+
+                {checkFeedback && (
+                  <div
+                    className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                      checkFeedback.ok
+                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                    }`}
+                  >
+                    {checkFeedback.msg}
+                  </div>
+                )}
+
+                {activeCheck ? (
+                  <div className="rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] p-3.5 space-y-2">
+                    <div className="text-xs font-semibold text-[var(--accent-amber)]">
+                      Verification check before reveal
+                    </div>
+                    <p className="text-sm font-medium text-[var(--ink-primary)] m-0">
+                      {activeCheck.question}
+                    </p>
+                  </div>
                 ) : (
-                  selectedGame.moves.slice(0, ply).map((mv, idx) => (
-                    <span
-                      key={idx}
-                      className={idx === ply - 1 ? 'font-bold text-[var(--accent-ring)]' : ''}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={stepNextPly}
+                      className="flex-1 py-3 px-4 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
-                      {mv}{' '}
-                    </span>
-                  ))
+                      <SkipForward className="w-4 h-4" />
+                      {ply >= selectedGame.moves.length
+                        ? 'Finish miniature'
+                        : boardVisible && ply > 0
+                          ? 'Hide board & next move'
+                          : 'Next move'}
+                    </button>
+                    {!boardVisible && ply > 0 && (
+                      <button
+                        type="button"
+                        onClick={triggerManualPeek}
+                        className="px-3.5 py-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                        Peek
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {anchorNote && (
-                <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)]">
-                  {anchorNote}
-                </div>
-              )}
-
-              {checkFeedback && (
-                <div
-                  className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
-                    checkFeedback.ok
-                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                      : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                  }`}
-                >
-                  {checkFeedback.msg}
-                </div>
-              )}
-
-              {activeCheck ? (
-                <div className="rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] p-3.5 space-y-2">
-                  <div className="text-xs font-semibold text-[var(--accent-amber)]">
-                    Verification check before reveal
-                  </div>
-                  <p className="text-sm font-medium text-[var(--ink-primary)] m-0">
-                    {activeCheck.question}
-                  </p>
-                </div>
-              ) : (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={stepNextPly}
-                    className="flex-1 py-3 px-4 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <SkipForward className="w-4 h-4" />
-                    {ply >= selectedGame.moves.length
-                      ? 'Finish miniature'
-                      : boardVisible && ply > 0
-                        ? 'Hide board & next move'
-                        : 'Next move'}
-                  </button>
-                  {!boardVisible && ply > 0 && (
-                    <button
-                      type="button"
-                      onClick={triggerManualPeek}
-                      className="px-3.5 py-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4" />
-                      Peek
-                    </button>
-                  )}
-                </div>
+              {activeCheck && (
+                <>
+                  <SanKeypad
+                    mode={activeCheck.answerType === 'san' ? 'san' : 'square'}
+                    legalSans={activeCheck.answerType === 'san' ? legalSans : undefined}
+                    onSubmit={submitCheckAnswer}
+                    placeholder={
+                      activeCheck.answerType === 'san'
+                        ? 'Enter move (e.g. Rd8)'
+                        : 'Tap square on keypad or board'
+                    }
+                  />
+                  <VoiceControl
+                    onTranscript={handleVoice}
+                    hint={
+                      activeCheck.answerType === 'san'
+                        ? 'Speak the move'
+                        : 'Speak the square (e.g. "f3")'
+                    }
+                  />
+                </>
               )}
             </div>
-
-            {activeCheck && (
-              <>
-                <SanKeypad
-                  mode={activeCheck.answerType === 'san' ? 'san' : 'square'}
-                  legalSans={activeCheck.answerType === 'san' ? legalSans : undefined}
-                  onSubmit={submitCheckAnswer}
-                  placeholder={
-                    activeCheck.answerType === 'san'
-                      ? 'Enter move (e.g. Rd8)'
-                      : 'Tap square on keypad or board'
-                  }
-                />
-                <VoiceControl
-                  onTranscript={handleVoice}
-                  hint={
-                    activeCheck.answerType === 'san'
-                      ? 'Speak the move'
-                      : 'Speak the square (e.g. "f3")'
-                  }
-                />
-              </>
-            )}
           </div>
         </div>
       )}

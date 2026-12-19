@@ -45,6 +45,10 @@ import {
   buildDailyRing,
   computeAllDrillSrs,
   computeRingMilestones,
+  DRILL_ORDER,
+  getCurrentStepId,
+  getDueReviews,
+  getNextStepId,
   STAGES,
 } from '../../data/curriculum';
 import {
@@ -203,30 +207,35 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
     }
   });
 
-  it('enforces 3-tier progression, Ring Capstones, SRS boxes, and milestones', () => {
+  it('enforces the 20-step vertical progression, SRS boxes, and Stage milestones', () => {
     expect(STAGES).toHaveLength(6);
+    expect(DRILL_ORDER).toHaveLength(20);
+    expect(DRILL_ORDER[0]).toBe('coords-guided');
+    expect(DRILL_ORDER[19]).toBe('blindfold-game');
+    expect(getNextStepId('coords-guided')).toBe('coordinates');
+    expect(getNextStepId('blindfold-game')).toBeNull();
+
     const dayMs = 24 * 60 * 60 * 1000;
     const day1 = new Date('2026-12-19T10:00:00Z').getTime();
 
-    // Day 1 empty: ONLY 1.1 coordinates (T1) actionable; 1.2 color-map locked preview
+    // Fresh Day 1: Step 1 (coords-guided) is current; Step 2 (coordinates) is locked
+    expect(getCurrentStepId([])).toBe('coords-guided');
     const emptyRing = buildDailyRing([], day1);
-    const actionable = emptyRing.filter((b) => b.kind !== 'locked');
-    expect(actionable.map((b) => b.drillId)).toEqual(['coordinates']);
-    expect(actionable[0].targetTier).toBe(1);
-    expect(emptyRing.some((b) => b.drillId === 'color-map' && b.kind === 'locked')).toBe(true);
+    expect(emptyRing.filter((b) => b.kind !== 'locked').map((b) => b.drillId)).toEqual([
+      'coords-guided',
+    ]);
+    expect(emptyRing.some((b) => b.drillId === 'coordinates' && b.kind === 'locked')).toBe(true);
 
     const mk = (
       drillId: SessionRecord['drillId'],
       stage: SessionRecord['stage'],
-      tier: SessionRecord['tier'],
       at: number,
       accuracy: number,
       avgResponseMs = 1300,
     ): SessionRecord => ({
-      id: `${drillId}-${tier}-${at}`,
+      id: `${drillId}-${at}`,
       drillId,
       stage,
-      tier,
       startedAt: at - 45_000,
       completedAt: at,
       durationSec: 45,
@@ -236,50 +245,42 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
       avgResponseMs,
     });
 
-    // Pass Tier 1 of coordinates -> stays focused on coordinates Tier 2; color-map still locked
-    const t1 = mk('coordinates', 1, 1, day1, 0.9, 1700);
-    const afterT1 = computeAllDrillSrs([t1], day1);
-    expect(afterT1.coordinates.tiersCompleted[1]).toBe(true);
-    expect(afterT1.coordinates.recommendedTier).toBe(2);
-    expect(afterT1['color-map'].unlocked).toBe(false);
+    // Fail Step 1 (70% < 85%) -> still on Step 1; Step 2 stays locked
+    const fail1 = mk('coords-guided', 1, day1, 0.7, 1700);
+    const afterFail = computeAllDrillSrs([fail1], day1);
+    expect(afterFail['coords-guided'].mastered).toBe(false);
+    expect(afterFail.coordinates.unlocked).toBe(false);
 
-    // Pass Tier 2 of coordinates -> unlocks color-map, advances coordinates to Tier 3
-    const t2 = mk('coordinates', 1, 2, day1 + 60_000, 0.85, 1900);
-    const afterT2 = computeAllDrillSrs([t1, t2], day1 + 120_000);
-    expect(afterT2.coordinates.passedUnlockGate).toBe(true);
-    expect(afterT2.coordinates.recommendedTier).toBe(3);
-    expect(afterT2['color-map'].unlocked).toBe(true);
-    expect(afterT2.coordinates.mastered).toBe(false);
+    // Pass Step 1 (90%) -> completes Step 1 into SRS Box 1 (1d) and unlocks Step 2
+    const pass1 = mk('coords-guided', 1, day1 + 60_000, 0.9, 1400);
+    const afterPass1 = computeAllDrillSrs([fail1, pass1], day1 + 120_000);
+    expect(afterPass1['coords-guided'].mastered).toBe(true);
+    expect(afterPass1['coords-guided'].box).toBe(1);
+    expect(afterPass1['coords-guided'].intervalDays).toBe(1);
+    expect(afterPass1.coordinates.unlocked).toBe(true);
+    expect(getCurrentStepId([fail1, pass1])).toBe('coordinates');
 
-    // Pass Tier 3 of coordinates -> graduates to SRS Box 1 (1d)
-    const t3 = mk('coordinates', 1, 3, day1 + 180_000, 0.95, 1400);
-    const afterT3 = computeAllDrillSrs([t1, t2, t3], day1 + 240_000);
-    expect(afterT3.coordinates.mastered).toBe(true);
-    expect(afterT3.coordinates.box).toBe(1);
-    expect(afterT3.coordinates.intervalDays).toBe(1);
-
-    // Day 2: coordinates due for spaced review -> surfaces first in Today's Ring
+    // Day 2: Step 1 surfaces in due spaced reviews
     const day2 = day1 + dayMs;
-    const day2Ring = buildDailyRing([t1, t2, t3], day2);
-    expect(day2Ring[0].drillId).toBe('coordinates');
-    expect(day2Ring[0].kind).toBe('review');
+    const dueDay2 = getDueReviews([fail1, pass1], day2);
+    expect(dueDay2.map((d) => d.drillId)).toEqual(['coords-guided']);
 
     // Pass Day 2 review -> Box 2 (3d); lapse on Day 5 -> back to Box 1 (1d)
-    const rev1 = mk('coordinates', 1, 3, day2 + 60_000, 0.95, 1300);
-    const afterBox2 = computeAllDrillSrs([t1, t2, t3, rev1], day2 + 120_000);
-    expect(afterBox2.coordinates.box).toBe(2);
-    expect(afterBox2.coordinates.intervalDays).toBe(3);
+    const rev1 = mk('coords-guided', 1, day2 + 60_000, 0.95, 1300);
+    const afterBox2 = computeAllDrillSrs([fail1, pass1, rev1], day2 + 120_000);
+    expect(afterBox2['coords-guided'].box).toBe(2);
+    expect(afterBox2['coords-guided'].intervalDays).toBe(3);
 
     const day5 = day2 + 3 * dayMs;
-    const lapse = mk('coordinates', 1, 3, day5 + 60_000, 0.65, 2400);
-    const afterLapse = computeAllDrillSrs([t1, t2, t3, rev1, lapse], day5 + 120_000);
-    expect(afterLapse.coordinates.box).toBe(1);
+    const lapse = mk('coords-guided', 1, day5 + 60_000, 0.65, 2400);
+    const afterLapse = computeAllDrillSrs([fail1, pass1, rev1, lapse], day5 + 120_000);
+    expect(afterLapse['coords-guided'].box).toBe(1);
 
-    // Closing Ring 1 Capstone unlocks Ring 2 (piece-footprints) and records Day 1 milestone
-    const cap1 = mk('ring-1-capstone', 1, 3, day1 + 500_000, 0.93, 1500);
-    const afterCap = computeAllDrillSrs([t1, t2, t3, cap1], day1 + 600_000);
-    expect(afterCap['piece-footprints'].unlocked).toBe(true);
-    const milestones = computeRingMilestones([t1, t2, t3, cap1], '2026-12-19');
+    // Passing Step 5 (same-diagonal) closes Stage 1 milestone and unlocks Stage 2 (piece-footprints)
+    const s5 = mk('same-diagonal', 1, day1 + 500_000, 0.9, 1500);
+    const afterS5 = computeAllDrillSrs([pass1, s5], day1 + 600_000);
+    expect(afterS5['piece-footprints'].unlocked).toBe(true);
+    const milestones = computeRingMilestones([pass1, s5], '2026-12-19');
     expect(milestones[0].closed).toBe(true);
     expect(milestones[0].dayClosed).toBe(1);
   });

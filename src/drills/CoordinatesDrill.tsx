@@ -3,67 +3,49 @@ import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
 import type {
   Color,
-  DrillSrsState,
+  DrillId,
   SessionRecord,
   SquareStat,
-  TierLevel,
   UserSettings,
 } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { getSquareColor } from '../engine/chessHelpers';
 import { pickAdaptiveSquare } from '../engine/drillGenerators';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
-import { TierSelector } from '../components/TierSelector';
 
 interface CoordinatesDrillProps {
+  drillId: 'coords-guided' | 'coordinates';
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
-  srs?: DrillSrsState;
-  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
+  onNextStep?: (nextId: DrillId) => void;
 }
 
 const TOTAL_PROMPTS = 20;
 
 export function CoordinatesDrill({
+  drillId,
   settings,
   squareStats,
-  srs,
-  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
+  onNextStep,
 }: CoordinatesDrillProps) {
-  const defaultTier: TierLevel = initialTier ?? srs?.recommendedTier ?? 1;
-  const [tier, setTier] = useState<TierLevel>(defaultTier);
-  const [perspectiveMode, setPerspectiveMode] = useState<'w' | 'b' | 'random'>(
-    defaultTier === 3 ? 'random' : 'w',
-  );
-  const [showCoords, setShowCoords] = useState(defaultTier === 1);
-  const [audioOnlyPrompt, setAudioOnlyPrompt] = useState(false);
+  const def = DRILLS[drillId];
+  const showCoords = drillId === 'coords-guided';
 
-  const handleSelectTier = (t: TierLevel) => {
-    setTier(t);
-    if (t === 1) {
-      setShowCoords(true);
-      setPerspectiveMode('w');
-    } else if (t === 2) {
-      setShowCoords(false);
-      setPerspectiveMode('w');
-    } else {
-      setShowCoords(false);
-      setPerspectiveMode('random');
-    }
-  };
-  const [started, setStarted] = useState(false);
+  const [perspectiveMode, setPerspectiveMode] = useState<'w' | 'b' | 'random'>('w');
+  const [audioOnlyPrompt, setAudioOnlyPrompt] = useState(false);
   const [orientation, setOrientation] = useState<Color>('w');
-  const [target, setTarget] = useState<Square>('e4');
+  const [target, setTarget] = useState<Square>(() => pickAdaptiveSquare(squareStats));
   const [index, setIndex] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [totalMs, setTotalMs] = useState(0);
@@ -78,14 +60,11 @@ export function CoordinatesDrill({
   statsRef.current = squareStats;
 
   const nextPrompt = useCallback(
-    (prevSq?: string) => {
+    (prevSq?: string, modeOverride?: 'w' | 'b' | 'random') => {
+      const mode = modeOverride ?? perspectiveMode;
       const sq = pickAdaptiveSquare(statsRef.current, prevSq);
       const nextOrient: Color =
-        perspectiveMode === 'random'
-          ? Math.random() < 0.5
-            ? 'w'
-            : 'b'
-          : perspectiveMode;
+        mode === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : mode;
       setOrientation(nextOrient);
       setTarget(sq);
       promptAtRef.current = Date.now();
@@ -96,25 +75,43 @@ export function CoordinatesDrill({
     [perspectiveMode, settings.audioEnabled, settings.speechRate],
   );
 
-  const startSession = () => {
-    void soundEngine.preload();
-    setSummary(null);
-    setIndex(0);
-    setCorrect(0);
-    setTotalMs(0);
-    setMistakes([]);
-    setFlash({});
-    startedAtRef.current = Date.now();
-    setStarted(true);
-    nextPrompt();
+  const startSession = useCallback(
+    (modeOverride?: 'w' | 'b' | 'random') => {
+      void soundEngine.preload();
+      setSummary(null);
+      setIndex(0);
+      setCorrect(0);
+      setTotalMs(0);
+      setMistakes([]);
+      setFlash({});
+      setColorEcho(null);
+      startedAtRef.current = Date.now();
+      nextPrompt(undefined, modeOverride);
+    },
+    [nextPrompt],
+  );
+
+  // Auto-start immediately when mounted or when switching between Step 1 and Step 2
+  useEffect(() => {
+    void soundEngine.preload().then(() => {
+      startedAtRef.current = Date.now();
+      promptAtRef.current = Date.now();
+      if (settings.audioEnabled) {
+        void soundEngine.speakSquare(target, settings.speechRate);
+      }
+    });
+    return () => soundEngine.stopSpeech();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drillId]);
+
+  const handleChangePerspective = (mode: 'w' | 'b' | 'random') => {
+    setPerspectiveMode(mode);
+    const nextOrient: Color = mode === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : mode;
+    setOrientation(nextOrient);
   };
 
-  useEffect(() => {
-    return () => soundEngine.stopSpeech();
-  }, []);
-
   const handleSquareClick = (sq: Square) => {
-    if (!started || summary) return;
+    if (summary || Object.keys(flash).length > 0) return;
     const elapsed = Date.now() - promptAtRef.current;
     const isRight = sq === target;
     onRecordSquare(target, isRight, elapsed);
@@ -143,9 +140,8 @@ export function CoordinatesDrill({
     if (nextIndex >= TOTAL_PROMPTS) {
       const rec: SessionRecord = {
         id: crypto.randomUUID(),
-        drillId: 'coordinates',
+        drillId,
         stage: 1,
-        tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -171,11 +167,11 @@ export function CoordinatesDrill({
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
-        title="Square Addresses"
+        title={def.title}
         subtitle={
-          started && !summary
-            ? `Tier ${tier} · ${index + 1} of ${TOTAL_PROMPTS} · ${orientation === 'w' ? 'White' : 'Black'} view`
-            : 'Ring 1 · Step 1.1'
+          !summary
+            ? `Step ${def.stepCode} · ${index + 1} of ${TOTAL_PROMPTS} · ${orientation === 'w' ? 'White' : 'Black'} view`
+            : `Step ${def.stepCode}`
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -184,89 +180,12 @@ export function CoordinatesDrill({
 
       {summary ? (
         <SessionSummary
-          drillId="coordinates"
+          drillId={drillId}
           record={summary}
-          onRepeat={startSession}
+          onRepeat={() => startSession()}
           onDone={onBack}
+          onNextStep={onNextStep}
         />
-      ) : !started ? (
-        <div className="max-w-xl mx-auto w-full px-4 py-6 space-y-6">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                Tap 20 adaptive coordinates
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                Squares you hesitate on appear more often. Color Echo tags each tapped square to prime your color map.
-              </p>
-            </div>
-
-            <TierSelector
-              drillId="coordinates"
-              selectedTier={tier}
-              srs={srs}
-              onSelectTier={handleSelectTier}
-            />
-
-            <div className="space-y-3">
-              <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Board perspective
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ['w', 'White'],
-                      ['b', 'Black'],
-                      ['random', 'Mixed'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setPerspectiveMode(val)}
-                      className={`py-2 rounded-lg text-sm font-medium border cursor-pointer ${
-                        perspectiveMode === val
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between py-2 border-t border-[var(--border-subtle)] cursor-pointer">
-                <span className="text-sm text-[var(--ink-primary)]">Show edge labels (a–h, 1–8)</span>
-                <input
-                  type="checkbox"
-                  checked={showCoords}
-                  onChange={(e) => setShowCoords(e.target.checked)}
-                  className="w-4 h-4 accent-[var(--accent-ring)]"
-                />
-              </label>
-
-              <label className="flex items-center justify-between py-2 border-t border-[var(--border-subtle)] cursor-pointer">
-                <span className="text-sm text-[var(--ink-primary)]">Audio-only prompt (hide square text)</span>
-                <input
-                  type="checkbox"
-                  checked={audioOnlyPrompt}
-                  onChange={(e) => setAudioOnlyPrompt(e.target.checked)}
-                  className="w-4 h-4 accent-[var(--accent-ring)]"
-                />
-              </label>
-            </div>
-
-            <button
-              type="button"
-              onClick={startSession}
-              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
-            >
-              Start 20-square sprint
-            </button>
-          </div>
-        </div>
       ) : (
         <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
           <div className="w-full max-w-[500px]">
@@ -278,7 +197,7 @@ export function CoordinatesDrill({
             />
           </div>
 
-          <div className="w-full max-w-[500px] lg:w-72 flex flex-col gap-4">
+          <div className="w-full max-w-[500px] lg:w-72 flex flex-col gap-3">
             <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 text-center">
               <div className="text-xs font-medium text-[var(--ink-muted)]">
                 Find square ({orientation === 'w' ? 'White' : 'Black'} side)
@@ -337,6 +256,41 @@ export function CoordinatesDrill({
                   {index > 0 ? `${(totalMs / index / 1000).toFixed(2)}s` : '—'}
                 </div>
               </div>
+            </div>
+
+            {/* Compact inline view switcher */}
+            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2.5">
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ['w', 'White'],
+                    ['b', 'Black'],
+                    ['random', 'Mixed'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => handleChangePerspective(val)}
+                    className={`py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                      perspectiveMode === val
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center justify-between text-xs text-[var(--ink-secondary)] cursor-pointer pt-1">
+                <span>Audio-only prompt (hide text)</span>
+                <input
+                  type="checkbox"
+                  checked={audioOnlyPrompt}
+                  onChange={(e) => setAudioOnlyPrompt(e.target.checked)}
+                  className="w-3.5 h-3.5 accent-[var(--accent-ring)]"
+                />
+              </label>
             </div>
           </div>
         </div>

@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
 import type {
-  DrillSrsState,
+  DrillId,
   SessionRecord,
   SquareStat,
-  TierLevel,
   UserSettings,
 } from '../types/chess';
 import { getDiagonalBetween } from '../engine/chessHelpers';
@@ -20,44 +19,38 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
-import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
+
+type DiagonalMode = 'ray' | 'pair';
 
 interface DiagonalSightDrillProps {
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
-  srs?: DrillSrsState;
-  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
+  onNextStep?: (nextId: DrillId) => void;
 }
 
-const TOTAL_T1 = 10;
+const TOTAL_RAY = 10;
 const TOTAL_PAIR = 14;
 
 export function DiagonalSightDrill({
   settings,
   squareStats,
-  srs,
-  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
+  onNextStep,
 }: DiagonalSightDrillProps) {
-  const [tier, setTier] = useState<TierLevel>(
-    initialTier ?? srs?.recommendedTier ?? 1,
-  );
-  const [started, setStarted] = useState(false);
+  const [mode, setMode] = useState<DiagonalMode>('ray');
   const [eyesClosed, setEyesClosed] = useState(false);
 
-  // T1: Wireframe ray trace
   const [rayTask, setRayTask] = useState<DiagonalRayTraceTask>(() =>
     generateDiagonalRayTraceTask(),
   );
-  // T2 & T3: Same diagonal pair
   const [pairQ, setPairQ] = useState<BinaryGeometryQuestion>(() =>
     generateBinaryGeometryQuestion('same-diagonal', squareStats),
   );
@@ -80,16 +73,12 @@ export function DiagonalSightDrill({
   const statsRef = useRef(squareStats);
   statsRef.current = squareStats;
 
-  const totalPrompts = tier === 1 ? TOTAL_T1 : TOTAL_PAIR;
-
-  useEffect(() => {
-    return () => soundEngine.stopSpeech();
-  }, []);
+  const totalPrompts = mode === 'ray' ? TOTAL_RAY : TOTAL_PAIR;
 
   const speakCurrent = useCallback(
-    (t: TierLevel, rTask: DiagonalRayTraceTask, pQ: BinaryGeometryQuestion) => {
+    (m: DiagonalMode, rTask: DiagonalRayTraceTask, pQ: BinaryGeometryQuestion) => {
       if (!settings.audioEnabled) return;
-      if (t === 1) {
+      if (m === 'ray') {
         const dirClip = `dir_${rTask.direction.replace('-', '_')}`;
         void soundEngine.playClips([rTask.source, dirClip], settings.speechRate);
       } else if (pQ.squares.length === 2) {
@@ -103,34 +92,40 @@ export function DiagonalSightDrill({
     [settings.audioEnabled, settings.speechRate],
   );
 
-  const startSession = () => {
+  useEffect(() => {
+    void soundEngine.preload().then(() => speakCurrent('ray', rayTask, pairQ));
+    return () => soundEngine.stopSpeech();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const resetSession = (nextMode: DiagonalMode) => {
     void soundEngine.preload();
+    setMode(nextMode);
     setSummary(null);
     setIndex(0);
     setCorrect(0);
     setTotalMs(0);
     setMistakes([]);
     setFeedback(null);
+    setEyesClosed(false);
     startedAtRef.current = Date.now();
     promptAtRef.current = Date.now();
     const rTask = generateDiagonalRayTraceTask();
     const pQ = generateBinaryGeometryQuestion('same-diagonal', statsRef.current);
     setRayTask(rTask);
     setPairQ(pQ);
-    setStarted(true);
-    speakCurrent(tier, rTask, pQ);
+    speakCurrent(nextMode, rTask, pQ);
   };
 
   const finishOrAdvance = useCallback(
     (nextCorrect: number, nextMs: number, nextIdx: number, nextMistakes: string[], wasOk: boolean) => {
-      const pause = wasOk ? (tier === 2 ? 1050 : 650) : 1550;
+      const pause = wasOk ? 900 : 1550;
       window.setTimeout(() => {
         if (nextIdx >= totalPrompts) {
           const rec: SessionRecord = {
             id: crypto.randomUUID(),
             drillId: 'same-diagonal',
             stage: 1,
-            tier,
             startedAt: startedAtRef.current,
             completedAt: Date.now(),
             durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -149,15 +144,15 @@ export function DiagonalSightDrill({
           setPairQ(nextP);
           setFeedback(null);
           promptAtRef.current = Date.now();
-          speakCurrent(tier, nextR, nextP);
+          speakCurrent(mode, nextR, nextP);
         }
       }, pause);
     },
-    [onComplete, speakCurrent, tier, totalPrompts],
+    [mode, onComplete, speakCurrent, totalPrompts],
   );
 
   const handleRayTap = (sq: Square) => {
-    if (!started || summary || feedback || tier !== 1) return;
+    if (summary || feedback || mode !== 'ray') return;
     const elapsed = Date.now() - promptAtRef.current;
     const ok = sq === rayTask.edgeSquare;
     onRecordSquare(rayTask.edgeSquare, ok, elapsed);
@@ -187,7 +182,7 @@ export function DiagonalSightDrill({
 
   const handlePairAnswer = useCallback(
     (choseYes: boolean) => {
-      if (!started || summary || feedback || tier === 1) return;
+      if (summary || feedback || mode !== 'pair') return;
       const elapsed = Date.now() - promptAtRef.current;
       const ok = choseYes === pairQ.expected;
       for (const s of pairQ.squares) onRecordSquare(s, ok, elapsed);
@@ -220,34 +215,33 @@ export function DiagonalSightDrill({
       finishOrAdvance,
       index,
       mistakes,
+      mode,
       onRecordSquare,
       pairQ,
       settings.soundEffectsEnabled,
-      started,
       summary,
-      tier,
       totalMs,
     ],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!started || summary || feedback || tier === 1) return;
+      if (summary || feedback || mode !== 'pair') return;
       const k = e.key.toLowerCase();
       if (k === 'n' || k === 'arrowleft') handlePairAnswer(false);
       if (k === 'y' || k === 'arrowright') handlePairAnswer(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [feedback, handlePairAnswer, started, summary, tier]);
+  }, [feedback, handlePairAnswer, mode, summary]);
 
   const handleVoice = useCallback(
     (raw: string) => {
-      if (tier === 1) return;
+      if (mode !== 'pair') return;
       const parsed = parseSpokenBinary(raw, 'yesno');
       if (parsed !== null) handlePairAnswer(parsed);
     },
-    [handlePairAnswer, tier],
+    [handlePairAnswer, mode],
   );
 
   const rayRevealedSet = useMemo(() => {
@@ -257,7 +251,7 @@ export function DiagonalSightDrill({
 
   const rayHighlights = useMemo(() => {
     const map: Record<string, 'prompt' | 'anchor' | 'correct' | 'wrong'> = {};
-    if (tier === 1) {
+    if (mode === 'ray') {
       map[rayTask.source] = 'prompt';
       if (feedback) {
         for (const s of rayTask.raySquares) map[s] = 'anchor';
@@ -269,13 +263,14 @@ export function DiagonalSightDrill({
       for (const sq of pairQ.squares) map[sq] = feedback.ok ? 'correct' : 'wrong';
     }
     return map;
-  }, [feedback, pairQ.squares, rayTask, tier]);
+  }, [feedback, mode, pairQ.squares, rayTask]);
 
   if (summary) {
     return (
       <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
         <DrillHeader
           title="Diagonal Sight"
+          subtitle="Step 5"
           onBack={onBack}
           audioEnabled={settings.audioEnabled}
           onToggleAudio={onToggleAudio}
@@ -283,14 +278,15 @@ export function DiagonalSightDrill({
         <SessionSummary
           drillId="same-diagonal"
           record={summary}
-          onRepeat={startSession}
+          onRepeat={() => resetSession(mode)}
           onDone={onBack}
+          onNextStep={onNextStep}
         />
       </div>
     );
   }
 
-  if (started && eyesClosed && tier === 3) {
+  if (eyesClosed && mode === 'pair') {
     return (
       <div className="min-h-full flex flex-col bg-[#18221D] text-[#F1F5F2]">
         <DrillHeader
@@ -306,7 +302,7 @@ export function DiagonalSightDrill({
         <div className="px-4 py-3 flex items-center justify-between border-b border-[#26352E]">
           <button
             type="button"
-            onClick={() => speakCurrent(tier, rayTask, pairQ)}
+            onClick={() => speakCurrent(mode, rayTask, pairQ)}
             className="inline-flex items-center gap-2 text-sm text-[#D7E2DC] px-3 py-1.5 rounded-lg bg-[#23322B] cursor-pointer"
           >
             <Volume2 className="w-4 h-4 animate-audio-pulse" />
@@ -345,147 +341,143 @@ export function DiagonalSightDrill({
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
         title="Diagonal Sight"
-        subtitle={
-          started
-            ? `Tier ${tier} · ${index + 1} of ${totalPrompts} · ${correct} correct`
-            : 'Ring 1 · Step 1.4'
-        }
+        subtitle={`Step 5 · ${index + 1} of ${totalPrompts} · ${correct} correct`}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
         eyesClosedMode={false}
-        onToggleEyesClosed={started && tier === 3 ? () => setEyesClosed(true) : undefined}
+        onToggleEyesClosed={mode === 'pair' ? () => setEyesClosed(true) : undefined}
       />
 
-      {!started ? (
-        <div className="max-w-xl mx-auto w-full px-4 py-6">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                Trace 45° bishop rays visually, then judge pairs blind
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                Start by projecting diagonal rays to the board edge on a neutral wireframe grid, then connect pairs of squares purely in your head.
-              </p>
+      <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 space-y-4">
+        {/* Compact inline mode switcher */}
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => resetSession('ray')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              mode === 'ray'
+                ? 'bg-[var(--accent-ring)] text-white'
+                : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+            }`}
+          >
+            Wireframe Ray Trace
+          </button>
+          <button
+            type="button"
+            onClick={() => resetSession('pair')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              mode === 'pair'
+                ? 'bg-[var(--accent-ring)] text-white'
+                : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+            }`}
+          >
+            Blind Pairs (No Board)
+          </button>
+        </div>
+
+        {mode === 'ray' ? (
+          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
+            <div className="w-full max-w-[460px]">
+              <ChessBoard
+                wireframe
+                revealedColorSquares={rayRevealedSet}
+                showCoordinates
+                highlightSquares={rayHighlights}
+                onSquareClick={handleRayTap}
+                disabled={Boolean(feedback)}
+              />
             </div>
 
-            <TierSelector
-              drillId="same-diagonal"
-              selectedTier={tier}
-              srs={srs}
-              onSelectTier={setTier}
-            />
-
-            <button
-              type="button"
-              onClick={startSession}
-              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
-            >
-              Start Tier {tier} ({totalPrompts} prompts)
-            </button>
-          </div>
-        </div>
-      ) : tier === 1 ? (
-        <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-          <div className="w-full max-w-[460px]">
-            <ChessBoard
-              wireframe
-              revealedColorSquares={rayRevealedSet}
-              showCoordinates
-              highlightSquares={rayHighlights}
-              onSquareClick={handleRayTap}
-              disabled={Boolean(feedback)}
-            />
-          </div>
-
-          <div className="w-full max-w-[460px] lg:w-80 space-y-3">
-            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-3">
-              <div className="text-xs font-medium text-[var(--ink-muted)]">
-                Wireframe Ray Trace
+            <div className="w-full max-w-[460px] lg:w-80 space-y-3">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-3">
+                <div className="text-xs font-medium text-[var(--ink-muted)]">
+                  Trace 45° ray to the edge
+                </div>
+                <p className="text-sm text-[var(--ink-primary)] m-0 leading-relaxed">
+                  From <strong className="font-notation text-lg text-[var(--accent-ring)]">{rayTask.source}</strong>, trace diagonally{' '}
+                  <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the board-edge square where the ray ends.
+                </p>
+                {feedback && (
+                  <div
+                    className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                      feedback.ok
+                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                    }`}
+                  >
+                    {feedback.msg}
+                  </div>
+                )}
               </div>
-              <p className="text-sm text-[var(--ink-primary)] m-0 leading-relaxed">
-                From <strong className="font-notation text-lg text-[var(--accent-ring)]">{rayTask.source}</strong>, trace diagonally{' '}
-                <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the board-edge square where the ray ends.
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-xl mx-auto w-full flex flex-col justify-between gap-5">
+            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 text-center space-y-4">
+              <p className="text-sm text-[var(--ink-secondary)] m-0">
+                Can a bishop connect these two squares in one move?
               </p>
+              <div className="font-notation text-5xl font-bold text-[var(--ink-primary)] py-2">
+                {pairQ.squares[0]} / {pairQ.squares[1]}
+              </div>
+              <button
+                type="button"
+                onClick={() => speakCurrent(mode, rayTask, pairQ)}
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-secondary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                Listen again
+              </button>
+
               {feedback && (
                 <div
-                  className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                  className={`rounded-xl px-4 py-3 text-sm font-medium ${
                     feedback.ok
                       ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                       : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
                   }`}
                 >
+                  {feedback.ok ? 'Correct — ' : 'Missed — '}
                   {feedback.msg}
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 max-w-xl mx-auto w-full px-4 py-6 flex flex-col justify-between gap-5">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 text-center space-y-4">
-            <p className="text-sm text-[var(--ink-secondary)] m-0">
-              Can a bishop connect these two squares in one move?
-            </p>
-            <div className="font-notation text-5xl font-bold text-[var(--ink-primary)] py-2">
-              {pairQ.squares[0]} / {pairQ.squares[1]}
-            </div>
-            <button
-              type="button"
-              onClick={() => speakCurrent(tier, rayTask, pairQ)}
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-secondary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              Listen again
-            </button>
 
-            {feedback && (
-              <div
-                className={`rounded-xl px-4 py-3 text-sm font-medium ${
-                  feedback.ok
-                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                    : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                }`}
-              >
-                {feedback.ok ? 'Correct — ' : 'Missed — '}
-                {feedback.msg}
+              {feedback && (
+                <div className="max-w-[260px] mx-auto pt-1">
+                  <ChessBoard
+                    showCoordinates
+                    highlightSquares={rayHighlights}
+                    interactive={false}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={Boolean(feedback)}
+                  onClick={() => handlePairAnswer(false)}
+                  className="py-4 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+                >
+                  No
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(feedback)}
+                  onClick={() => handlePairAnswer(true)}
+                  className="py-4 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] cursor-pointer"
+                >
+                  Yes
+                </button>
               </div>
-            )}
-
-            {feedback && (tier === 2 || !feedback.ok) && (
-              <div className="max-w-[260px] mx-auto pt-1">
-                <ChessBoard
-                  showCoordinates
-                  highlightSquares={rayHighlights}
-                  interactive={false}
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={Boolean(feedback)}
-                onClick={() => handlePairAnswer(false)}
-                className="py-4 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-              >
-                No
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(feedback)}
-                onClick={() => handlePairAnswer(true)}
-                className="py-4 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] cursor-pointer"
-              >
-                Yes
-              </button>
+              <VoiceControl onTranscript={handleVoice} hint='Say "Yes" or "No" (keys: Y / N)' />
             </div>
-            <VoiceControl onTranscript={handleVoice} hint='Say "Yes" or "No" (keys: Y / N)' />
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

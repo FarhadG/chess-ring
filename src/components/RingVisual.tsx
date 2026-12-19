@@ -6,6 +6,8 @@ interface RingVisualProps {
   activeStage: StageId;
   dayNumber: number;
   size?: number;
+  completedSteps?: number;
+  totalSteps?: number;
 }
 
 /**
@@ -17,14 +19,17 @@ export function RingVisual({
   activeStage,
   dayNumber,
   size = 188,
+  completedSteps,
+  totalSteps,
 }: RingVisualProps) {
+  const compact = size < 120;
   const cx = 100;
   const cy = 100;
   const r = 78;
-  const strokeWidth = 13;
+  const strokeWidth = compact ? 16 : 13;
   const circumference = 2 * Math.PI * r;
   const segments = 6;
-  const gapPx = 10;
+  const gapPx = compact ? 14 : 10;
   const segLen = circumference / segments - gapPx;
 
   const overallPct = Math.round(
@@ -77,15 +82,30 @@ export function RingVisual({
 
       {/* Center readout */}
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-        <span className="text-xs font-medium text-[var(--ink-secondary)]">
-          Day {dayNumber} of 90
-        </span>
-        <span className="text-3xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
-          {overallPct}%
-        </span>
-        <span className="text-xs text-[var(--ink-muted)] mt-0.5">
-          Ring {activeStage} active
-        </span>
+        {compact ? (
+          <>
+            <span className="text-base font-bold tracking-tight text-[var(--ink-primary)] leading-none">
+              {completedSteps !== undefined && totalSteps !== undefined
+                ? `${completedSteps}/${totalSteps}`
+                : `${overallPct}%`}
+            </span>
+            <span className="text-[10px] font-medium text-[var(--ink-muted)] mt-0.5">
+              steps
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-xs font-medium text-[var(--ink-secondary)]">
+              Day {dayNumber} of 90
+            </span>
+            <span className="text-3xl font-bold tracking-tight text-[var(--ink-primary)] leading-tight">
+              {overallPct}%
+            </span>
+            <span className="text-xs text-[var(--ink-muted)] mt-0.5">
+              Stage {activeStage} active
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

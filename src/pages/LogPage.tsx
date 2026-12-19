@@ -10,8 +10,10 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  Volume2,
   X,
 } from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
 import type {
   DrillId,
   ExportBundle,
@@ -57,6 +59,7 @@ interface LogPageProps {
   sessions: SessionRecord[];
   squareStats: Record<string, SquareStat>;
   settings: UserSettings;
+  onUpdateSettings: (partial: Partial<UserSettings>) => void;
   onDataChanged: () => void;
 }
 
@@ -64,6 +67,7 @@ export function LogPage({
   sessions,
   squareStats,
   settings,
+  onUpdateSettings,
   onDataChanged,
 }: LogPageProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -75,7 +79,7 @@ export function LogPage({
   const [checkpointName, setCheckpointName] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteValue, setPasteValue] = useState('');
-  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('coordinates');
+  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('coords-guided');
   const [resetStageTarget, setResetStageTarget] = useState<StageId>(1);
 
   useEffect(() => {
@@ -103,7 +107,10 @@ export function LogPage({
   );
 
   const coordSessions = sessions.filter(
-    (s) => s.drillId === 'coordinates' || s.drillId === 'square-colors',
+    (s) =>
+      s.drillId === 'coords-guided' ||
+      s.drillId === 'coordinates' ||
+      s.drillId === 'square-colors',
   );
   const bestSpeedSec =
     coordSessions.length > 0
@@ -432,11 +439,84 @@ export function LogPage({
         ))}
       </div>
 
-      {/* Ring Milestones Timeline */}
+      {/* Audio & Training Preferences */}
+      <section className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-4">
+        <div className="flex items-center gap-2 text-base font-bold text-[var(--ink-primary)]">
+          <Volume2 className="w-4 h-4 text-[var(--accent-ring)]" />
+          <span>Audio & training defaults</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Spoken notation audio</span>
+            <input
+              type="checkbox"
+              checked={settings.audioEnabled}
+              onChange={(e) => onUpdateSettings({ audioEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Chimes & move sounds</span>
+            <input
+              type="checkbox"
+              checked={settings.soundEffectsEnabled}
+              onChange={(e) => onUpdateSettings({ soundEffectsEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Show board edge coordinates</span>
+            <input
+              type="checkbox"
+              checked={settings.showCoordinates}
+              onChange={(e) => onUpdateSettings({ showCoordinates: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-[var(--border-subtle)]">
+            <div>
+              <div className="text-[var(--ink-primary)]">
+                Speech pace ({settings.speechRate.toFixed(2)}×)
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {settings.speechRate <= 0.85
+                  ? 'Slow'
+                  : settings.speechRate >= 1.12
+                    ? 'Brisk'
+                    : 'Calm natural'}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.75}
+                max={1.2}
+                step={0.05}
+                value={settings.speechRate}
+                onChange={(e) => onUpdateSettings({ speechRate: Number(e.target.value) })}
+                className="w-24 accent-[var(--accent-ring)]"
+              />
+              <button
+                type="button"
+                onClick={() => void soundEngine.speakSan('Nxf7+', settings.speechRate)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+              >
+                Test
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Stage Milestones Timeline */}
       <section className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-3">
         <div className="flex items-center gap-2 text-base font-bold text-[var(--ink-primary)]">
           <Award className="w-4 h-4 text-[var(--accent-ring)]" />
-          <span>6-Ring milestones (for your 90-day blog log)</span>
+          <span>6-Stage milestones (for your 90-day blog log)</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {ringMilestones.map((m) => (
@@ -448,10 +528,10 @@ export function LogPage({
                   : 'bg-[var(--surface-canvas)] border-[var(--border-subtle)]'
               }`}
             >
-              <div className="font-semibold text-[var(--ink-primary)]">Ring {m.stage}</div>
+              <div className="font-semibold text-[var(--ink-primary)]">Stage {m.stage}</div>
               <div className="text-[var(--ink-secondary)] mt-0.5 truncate">{m.ringName}</div>
               <div className="mt-1.5 font-semibold text-[11px] text-[var(--accent-ring)]">
-                {m.closed ? `Closed Day ${m.dayClosed}` : 'Open'}
+                {m.closed ? `Done Day ${m.dayClosed}` : 'In progress'}
               </div>
             </div>
           ))}
@@ -545,7 +625,7 @@ export function LogPage({
             </h2>
             {sessions.length === 0 ? (
               <p className="text-xs text-[var(--ink-secondary)] m-0">
-                No sessions logged yet. Start Today’s progressive ring to record Day 1.
+                No sessions logged yet. Start Step 1 on the Path tab to record Day 1.
               </p>
             ) : (
               <div className="divide-y divide-[var(--border-subtle)] max-h-72 overflow-y-auto">
@@ -601,7 +681,7 @@ export function LogPage({
 
         {srsDeck.length === 0 ? (
           <p className="text-xs text-[var(--ink-secondary)] m-0">
-            Finish your first Coordinate Reflex run to start building your spaced-repetition deck.
+            Finish Step 1 on the Path tab to start building your spaced-repetition deck.
           </p>
         ) : (
           <div className="divide-y divide-[var(--border-subtle)]">

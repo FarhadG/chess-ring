@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import type {
-  DrillSrsState,
+  DrillId,
   SessionRecord,
   SquareStat,
-  TierLevel,
   UserSettings,
 } from '../types/chess';
 import { getSquareVisualAnchor } from '../engine/chessHelpers';
@@ -18,19 +17,17 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
-import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
 interface BinaryGeometryDrillProps {
   drillId: 'square-colors' | 'same-color' | 'same-diagonal' | 'two-knights';
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
-  srs?: DrillSrsState;
-  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
+  onNextStep?: (nextId: DrillId) => void;
 }
 
 const TOTAL = 15;
@@ -39,29 +36,22 @@ export function BinaryGeometryDrill({
   drillId,
   settings,
   squareStats,
-  srs,
-  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
+  onNextStep,
 }: BinaryGeometryDrillProps) {
   const def = DRILLS[drillId];
-  const hasTierIntro = drillId === 'square-colors';
-  const [tier, setTier] = useState<TierLevel>(
-    initialTier ?? srs?.recommendedTier ?? 1,
-  );
-  const [started, setStarted] = useState(!hasTierIntro);
+  const [compareTwo, setCompareTwo] = useState(false);
   const activePromptType: BinaryGeometryQuestion['promptType'] =
-    drillId === 'square-colors' && tier === 3 ? 'same-color' : drillId;
+    drillId === 'square-colors' && compareTwo ? 'same-color' : drillId;
   const isColorMode = activePromptType === 'square-colors';
 
   const [eyesClosed, setEyesClosed] = useState(false);
-  const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(
-    drillId === 'square-colors' ? (initialTier ?? srs?.recommendedTier ?? 1) === 1 : false,
-  );
+  const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(drillId === 'square-colors');
   const [question, setQuestion] = useState<BinaryGeometryQuestion>(() =>
-    generateBinaryGeometryQuestion(activePromptType, squareStats),
+    generateBinaryGeometryQuestion(drillId, squareStats),
   );
   const [index, setIndex] = useState(0);
   const [correct, setCorrect] = useState(0);
@@ -92,31 +82,10 @@ export function BinaryGeometryDrill({
   );
 
   useEffect(() => {
-    if (!hasTierIntro) {
-      void soundEngine.preload().then(() => speakPrompt(question));
-    }
+    void soundEngine.preload().then(() => speakPrompt(question));
     return () => soundEngine.stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const startTierSession = () => {
-    void soundEngine.preload();
-    const pType: BinaryGeometryQuestion['promptType'] =
-      drillId === 'square-colors' && tier === 3 ? 'same-color' : drillId;
-    setAlwaysRevealBoard(drillId === 'square-colors' && tier === 1);
-    setSummary(null);
-    setIndex(0);
-    setCorrect(0);
-    setTotalMs(0);
-    setMistakes([]);
-    setFeedback(null);
-    startedAtRef.current = Date.now();
-    promptAtRef.current = Date.now();
-    const q = generateBinaryGeometryQuestion(pType, statsRef.current);
-    setQuestion(q);
-    setStarted(true);
-    speakPrompt(q);
-  };
 
   const advance = useCallback(
     (prevCorrect: number, prevMs: number, prevIdx: number, prevMistakes: string[]) => {
@@ -125,7 +94,6 @@ export function BinaryGeometryDrill({
           id: crypto.randomUUID(),
           drillId,
           stage: def.stage,
-          tier: hasTierIntro ? tier : 3,
           startedAt: startedAtRef.current,
           completedAt: Date.now(),
           durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -146,7 +114,7 @@ export function BinaryGeometryDrill({
       promptAtRef.current = Date.now();
       speakPrompt(nextQ);
     },
-    [activePromptType, def.stage, drillId, hasTierIntro, onComplete, speakPrompt, tier],
+    [activePromptType, def.stage, drillId, onComplete, speakPrompt],
   );
 
   const submitAnswer = useCallback(
@@ -208,14 +176,11 @@ export function BinaryGeometryDrill({
   const handleVoice = useCallback(
     (transcript: string) => {
       const parsed = parseSpokenBinary(transcript, isColorMode ? 'color' : 'yesno');
-      if (parsed !== null) {
-        submitAnswer(parsed);
-      }
+      if (parsed !== null) submitAnswer(parsed);
     },
     [isColorMode, submitAnswer],
   );
 
-  // Keyboard shortcuts for desktop speed (L/D or Y/N or Left/Right arrow)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (summary || feedback) return;
@@ -233,7 +198,9 @@ export function BinaryGeometryDrill({
     return () => window.removeEventListener('keydown', onKey);
   }, [feedback, isColorMode, question, speakPrompt, submitAnswer, summary]);
 
-  const restart = () => {
+  const restart = (nextCompare = compareTwo) => {
+    const pType: BinaryGeometryQuestion['promptType'] =
+      drillId === 'square-colors' && nextCompare ? 'same-color' : drillId;
     setSummary(null);
     setIndex(0);
     setCorrect(0);
@@ -242,7 +209,7 @@ export function BinaryGeometryDrill({
     setFeedback(null);
     startedAtRef.current = Date.now();
     promptAtRef.current = Date.now();
-    const q = generateBinaryGeometryQuestion(drillId, statsRef.current);
+    const q = generateBinaryGeometryQuestion(pType, statsRef.current);
     setQuestion(q);
     speakPrompt(q);
   };
@@ -259,60 +226,27 @@ export function BinaryGeometryDrill({
           ? 'Can a bishop connect these in one move?'
           : 'Can a knight reach the second square in 2 moves?';
 
-  if (!started && hasTierIntro) {
-    return (
-      <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
-        <DrillHeader
-          title={def.title}
-          subtitle="Ring 1 · Step 1.3"
-          onBack={onBack}
-          audioEnabled={settings.audioEnabled}
-          onToggleAudio={onToggleAudio}
-        />
-        <div className="max-w-xl mx-auto w-full px-4 py-6">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                Recall square colors with no board
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                Move from single-square reveals to pure eyes-closed recall, then hold two squares at once to compare their colors.
-              </p>
-            </div>
-            <TierSelector
-              drillId="square-colors"
-              selectedTier={tier}
-              srs={srs}
-              onSelectTier={setTier}
-            />
-            <button
-              type="button"
-              onClick={startTierSession}
-              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
-            >
-              Start Tier {tier} ({TOTAL} prompts)
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (summary) {
     return (
       <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
         <DrillHeader
           title={def.title}
+          subtitle={`Step ${def.stepCode}`}
           onBack={onBack}
           audioEnabled={settings.audioEnabled}
           onToggleAudio={onToggleAudio}
         />
-        <SessionSummary drillId={drillId} record={summary} onRepeat={restart} onDone={onBack} />
+        <SessionSummary
+          drillId={drillId}
+          record={summary}
+          onRepeat={() => restart()}
+          onDone={onBack}
+          onNextStep={onNextStep}
+        />
       </div>
     );
   }
 
-  // Dedicated full-screen Eyes-Closed Commute Mode (huge blind tap halves + continuous voice)
   if (eyesClosed) {
     return (
       <div className="min-h-full flex flex-col bg-[#18221D] text-[#F1F5F2]">
@@ -341,7 +275,6 @@ export function BinaryGeometryDrill({
           </span>
         </div>
 
-        {/* Giant blind-accessible touch halves */}
         <div className="flex-1 grid grid-cols-2 gap-3 p-4">
           <button
             type="button"
@@ -389,7 +322,7 @@ export function BinaryGeometryDrill({
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
-        subtitle={`${index + 1} of ${TOTAL} · ${correct} correct`}
+        subtitle={`Step ${def.stepCode} · ${index + 1} of ${TOTAL} · ${correct} correct`}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -397,8 +330,53 @@ export function BinaryGeometryDrill({
         onToggleEyesClosed={() => setEyesClosed(true)}
       />
 
-      <div className="flex-1 max-w-xl mx-auto w-full px-4 py-6 flex flex-col justify-between gap-5">
-        {/* Prompt card */}
+      <div className="flex-1 max-w-xl mx-auto w-full px-4 py-5 flex flex-col justify-between gap-4">
+        {drillId === 'square-colors' && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareTwo(false);
+                  restart(false);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  !compareTwo
+                    ? 'bg-[var(--accent-ring)] text-white'
+                    : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                }`}
+              >
+                Single square
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareTwo(true);
+                  restart(true);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  compareTwo
+                    ? 'bg-[var(--accent-ring)] text-white'
+                    : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                }`}
+              >
+                Compare 2 squares
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAlwaysRevealBoard((v) => !v)}
+              className={`text-xs font-medium px-3 py-1.5 rounded-lg border cursor-pointer ${
+                alwaysRevealBoard
+                  ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
+                  : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
+              }`}
+            >
+              {alwaysRevealBoard ? 'Reveal board: On' : 'Reveal: Misses only'}
+            </button>
+          </div>
+        )}
+
         <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-8 text-center space-y-4">
           <p className="text-sm text-[var(--ink-secondary)] m-0">{promptLead}</p>
 
@@ -408,29 +386,14 @@ export function BinaryGeometryDrill({
               : `${question.squares[0]}  /  ${question.squares[1]}`}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => speakPrompt(question)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
-            >
-              <Volume2 className="w-3.5 h-3.5" />
-              Listen again
-            </button>
-            {isColorMode && (
-              <button
-                type="button"
-                onClick={() => setAlwaysRevealBoard((v) => !v)}
-                className={`text-xs font-medium px-3 py-1.5 rounded-lg border cursor-pointer ${
-                  alwaysRevealBoard
-                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
-                    : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
-                }`}
-              >
-                {alwaysRevealBoard ? 'Visual reveal: On' : 'Visual reveal: Misses only'}
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => speakPrompt(question)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1.5 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            Listen again
+          </button>
 
           {feedback && (
             <div
@@ -445,7 +408,6 @@ export function BinaryGeometryDrill({
             </div>
           )}
 
-          {/* Show true colored board + landmark anchor on every answer while learning (or on misses) */}
           {feedback && (alwaysRevealBoard || !feedback.ok) && (
             <div className="max-w-[260px] mx-auto pt-2">
               <ChessBoard
@@ -457,7 +419,6 @@ export function BinaryGeometryDrill({
           )}
         </div>
 
-        {/* Thumb answer zone */}
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <button

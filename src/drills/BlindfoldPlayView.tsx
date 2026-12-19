@@ -6,16 +6,16 @@ import {
   Flag,
   HelpCircle,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Volume2,
 } from 'lucide-react';
 import type {
   ActiveGameSnapshot,
   Color,
-  DrillSrsState,
+  DrillId,
   PieceType,
   SessionRecord,
-  TierLevel,
   UserSettings,
   VisibilityMode,
 } from '../types/chess';
@@ -34,7 +34,6 @@ import { ChessBoard, type BoardPiece } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
-import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
 export type PlayDrillMode = ActiveGameSnapshot['mode'];
@@ -42,12 +41,11 @@ export type PlayDrillMode = ActiveGameSnapshot['mode'];
 interface BlindfoldPlayViewProps {
   mode: PlayDrillMode;
   settings: UserSettings;
-  srs?: DrillSrsState;
-  initialTier?: TierLevel;
   resumeSnapshot?: ActiveGameSnapshot | null;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
+  onNextStep?: (nextId: DrillId) => void;
 }
 
 const VIS_LABELS: Record<VisibilityMode, string> = {
@@ -60,75 +58,57 @@ const VIS_LABELS: Record<VisibilityMode, string> = {
 
 function getPresetConfig(
   mode: PlayDrillMode,
-  tier: TierLevel,
   defaultElo: number,
 ): {
   vis: VisibilityMode;
   elo: number;
   peeks: number;
   autoReveal: number;
-  targetMoves: number; // 0 = full game
+  targetMoves: number;
   setupId: string;
 } {
   if (mode === 'mini-game') {
-    if (tier === 1) return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-    if (tier === 2) return { vis: 'neutral-tokens', elo: 750, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'rook-endgame-6' };
-    return { vis: 'blank', elo: 800, peeks: 2, autoReveal: 0, targetMoves: 0, setupId: 'minor-skirmish-8' };
+    return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
   }
   if (mode === 'opening-sprint') {
-    if (tier === 1) return { vis: 'colored-tokens', elo: 550, peeks: 3, autoReveal: 0, targetMoves: 6, setupId: 'kr-vs-k' };
-    if (tier === 2) return { vis: 'fade-out', elo: 600, peeks: 2, autoReveal: 0, targetMoves: 8, setupId: 'kr-vs-k' };
-    return { vis: 'blank', elo: 650, peeks: 0, autoReveal: 0, targetMoves: 10, setupId: 'kr-vs-k' };
+    return { vis: 'colored-tokens', elo: 550, peeks: 3, autoReveal: 0, targetMoves: 6, setupId: 'kr-vs-k' };
   }
   if (mode === 'token-game') {
-    if (tier === 1) return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-    if (tier === 2) return { vis: 'neutral-tokens', elo: 700, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-    return { vis: 'fade-out', elo: 750, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-  }
-  if (mode === 'ring-3-capstone') {
-    return { vis: 'blank', elo: 750, peeks: 1, autoReveal: 0, targetMoves: 0, setupId: 'minor-skirmish-8' };
+    return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
   }
   if (mode === 'blindfold-rung-1') {
-    return { vis: 'blank', elo: 500, peeks: 5, autoReveal: 4, targetMoves: 0, setupId: 'kr-vs-k' };
+    return { vis: 'blank', elo: 550, peeks: 5, autoReveal: 4, targetMoves: 0, setupId: 'kr-vs-k' };
   }
-  if (mode === 'blindfold-rung-2') {
-    return { vis: 'blank', elo: 600, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-  }
-  if (mode === 'blindfold-rung-3') {
-    return { vis: 'blank', elo: 700, peeks: 1, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
-  }
-  // blindfold-game (Rung 4: Pure Blindfold)
-  return { vis: 'blank', elo: Math.max(700, defaultElo), peeks: 0, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+  return {
+    vis: 'blank',
+    elo: Math.max(700, defaultElo),
+    peeks: 0,
+    autoReveal: 0,
+    targetMoves: 0,
+    setupId: 'kr-vs-k',
+  };
 }
 
 export function BlindfoldPlayView({
   mode,
   settings,
-  srs,
-  initialTier,
   resumeSnapshot = null,
   onComplete,
   onBack,
   onToggleAudio,
+  onNextStep,
 }: BlindfoldPlayViewProps) {
   const def = DRILLS[mode];
-  const hasTiers = !def.singleRung;
-  const defaultTier: TierLevel = def.singleRung
-    ? 3
-    : (initialTier ?? srs?.recommendedTier ?? 1);
-
   const resuming = Boolean(resumeSnapshot && resumeSnapshot.mode === mode);
-  const preset = getPresetConfig(mode, defaultTier, settings.preferredBotElo);
+  const preset = getPresetConfig(mode, settings.preferredBotElo);
+  const usesReducedSetup = mode === 'mini-game' || mode === 'ring-3-capstone';
 
-  const [tier, setTier] = useState<TierLevel>(
-    resuming && resumeSnapshot?.tier ? resumeSnapshot.tier : defaultTier,
-  );
-  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(
-    () =>
-      MINI_GAME_SETUPS.find(
-        (s) => s.id === (resuming && resumeSnapshot?.setupId ? resumeSnapshot.setupId : preset.setupId),
-      ) ?? MINI_GAME_SETUPS[0],
-  );
+  const initialSetup =
+    MINI_GAME_SETUPS.find(
+      (s) => s.id === (resuming && resumeSnapshot?.setupId ? resumeSnapshot.setupId : preset.setupId),
+    ) ?? MINI_GAME_SETUPS[0];
+
+  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(initialSetup);
   const [visibility, setVisibility] = useState<VisibilityMode>(
     resuming && resumeSnapshot ? resumeSnapshot.visibility : preset.vis,
   );
@@ -149,11 +129,15 @@ export function BlindfoldPlayView({
       ? resumeSnapshot.targetMoves
       : preset.targetMoves,
   );
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
-  const [started, setStarted] = useState(resuming);
-  const [fen, setFen] = useState<string>(() =>
-    resuming && resumeSnapshot ? resumeSnapshot.fen : new Chess().fen(),
-  );
+  const initialFen = resuming && resumeSnapshot
+    ? resumeSnapshot.fen
+    : usesReducedSetup
+      ? initialSetup.fen
+      : new Chess().fen();
+
+  const [fen, setFen] = useState<string>(initialFen);
   const [history, setHistory] = useState<string[]>(() =>
     resuming && resumeSnapshot ? resumeSnapshot.history : [],
   );
@@ -206,6 +190,8 @@ export function BlindfoldPlayView({
           }
         }
         c.load(resumeSnapshot.fen);
+      } else if (usesReducedSetup) {
+        c.load(initialSetup.fen);
       }
       return c;
     })(),
@@ -215,20 +201,6 @@ export function BlindfoldPlayView({
   );
   const revealTimerRef = useRef<number | null>(null);
   const finishedRef = useRef(false);
-
-  const usesReducedSetup = mode === 'mini-game' || mode === 'ring-3-capstone';
-
-  const handleSelectTier = (t: TierLevel) => {
-    setTier(t);
-    const p = getPresetConfig(mode, t, settings.preferredBotElo);
-    setVisibility(p.vis);
-    setBotElo(p.elo);
-    setPeekBudget(p.peeks);
-    setAutoRevealEvery(p.autoReveal);
-    setTargetMoves(p.targetMoves);
-    const found = MINI_GAME_SETUPS.find((s) => s.id === p.setupId);
-    if (found) setSelectedSetup(found);
-  };
 
   const isPlayerTurn = useMemo(() => {
     const c = new Chess(fen);
@@ -246,6 +218,7 @@ export function BlindfoldPlayView({
   }, [fen, selectedSq, visibility]);
 
   useEffect(() => {
+    void soundEngine.preload();
     void stockfishEngine.init();
     return () => {
       if (revealTimerRef.current) window.clearTimeout(revealTimerRef.current);
@@ -254,11 +227,10 @@ export function BlindfoldPlayView({
   }, []);
 
   useEffect(() => {
-    if (!started || summary || finishedRef.current) return;
-    if (history.length === 0 && !usesReducedSetup) return;
+    if (summary || finishedRef.current) return;
+    if (history.length === 0) return;
     saveActiveGame({
       mode,
-      tier,
       setupId: usesReducedSetup ? selectedSetup.id : undefined,
       targetMoves,
       fen,
@@ -299,10 +271,8 @@ export function BlindfoldPlayView({
     peeksUsed,
     playerColor,
     selectedSetup.id,
-    started,
     summary,
     targetMoves,
-    tier,
     usesReducedSetup,
     visibility,
   ]);
@@ -331,7 +301,6 @@ export function BlindfoldPlayView({
         id: crypto.randomUUID(),
         drillId: mode,
         stage: def.stage,
-        tier: def.singleRung ? 3 : tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -357,7 +326,6 @@ export function BlindfoldPlayView({
     },
     [
       botElo,
-      def.singleRung,
       def.stage,
       firstIllegalMove,
       firstPeekMove,
@@ -367,7 +335,6 @@ export function BlindfoldPlayView({
       mode,
       onComplete,
       peeksUsed,
-      tier,
       visibility,
     ],
   );
@@ -390,102 +357,111 @@ export function BlindfoldPlayView({
     [concludeGame, playerColor, targetMoves],
   );
 
-  const triggerBotMove = useCallback(async () => {
-    const c = chessRef.current;
-    if (c.isGameOver() || c.turn() === playerColor) return;
-    setBotThinking(true);
+  const triggerBotMove = useCallback(
+    async (eloOverride?: number, colorOverride?: Color) => {
+      const c = chessRef.current;
+      const pColor = colorOverride ?? playerColor;
+      if (c.isGameOver() || c.turn() === pColor) return;
+      setBotThinking(true);
 
-    await new Promise((r) => setTimeout(r, 600));
-    const uci = await stockfishEngine.getBestMove(c.fen(), botElo);
-    setBotThinking(false);
-    if (!uci || finishedRef.current) return;
+      await new Promise((r) => setTimeout(r, 600));
+      const uci = await stockfishEngine.getBestMove(c.fen(), eloOverride ?? botElo);
+      setBotThinking(false);
+      if (!uci || finishedRef.current) return;
 
-    const from = uci.slice(0, 2) as Square;
-    const to = uci.slice(2, 4) as Square;
-    const promotion = uci.length > 4 ? (uci[4] as 'q' | 'r' | 'b' | 'n') : undefined;
+      const from = uci.slice(0, 2) as Square;
+      const to = uci.slice(2, 4) as Square;
+      const promotion = uci.length > 4 ? (uci[4] as 'q' | 'r' | 'b' | 'n') : undefined;
 
-    try {
-      const mv = c.move({ from, to, promotion });
-      if (!mv) return;
-      const newPly = c.history().length;
+      try {
+        const mv = c.move({ from, to, promotion });
+        if (!mv) return;
+        const newPly = c.history().length;
+        setFen(c.fen());
+        setHistory(c.history());
+        setLastMove({ from: mv.from, to: mv.to });
+        setLastMovedPlyBySquare((prev) => ({ ...prev, [mv.to]: newPly }));
+
+        setBlindStreak((s) => {
+          const next = s + 1;
+          setMaxBlindStreak((m) => Math.max(m, next));
+          return next;
+        });
+
+        if (settings.audioEnabled) {
+          void soundEngine.speakSan(mv.san, settings.speechRate);
+        } else if (settings.soundEffectsEnabled) {
+          soundEngine.playChime(
+            mv.san.includes('+') || mv.san.includes('#')
+              ? 'check'
+              : mv.captured
+                ? 'capture'
+                : 'move',
+          );
+        }
+
+        if (autoRevealEvery > 0 && newPly % (autoRevealEvery * 2) === 0) {
+          flashBoard('normal', 3000);
+        }
+
+        checkGameOver(c);
+      } catch {
+        // ignore stale move
+      }
+    },
+    [
+      autoRevealEvery,
+      botElo,
+      checkGameOver,
+      flashBoard,
+      playerColor,
+      settings.audioEnabled,
+      settings.soundEffectsEnabled,
+      settings.speechRate,
+    ],
+  );
+
+  const startNewGame = useCallback(
+    (setupOverride?: MiniGameSetup, colorOverride?: Color, eloOverride?: number) => {
+      void soundEngine.preload();
+      clearActiveGame();
+      const chosenSetup = setupOverride ?? selectedSetup;
+      const chosenColor = colorOverride ?? playerColor;
+      const startFen = usesReducedSetup ? chosenSetup.fen : new Chess().fen();
+      const c = new Chess(startFen);
+      chessRef.current = c;
+      finishedRef.current = false;
+      startedAtRef.current = Date.now();
+
       setFen(c.fen());
-      setHistory(c.history());
-      setLastMove({ from: mv.from, to: mv.to });
-      setLastMovedPlyBySquare((prev) => ({ ...prev, [mv.to]: newPly }));
+      setHistory([]);
+      setLastMove(null);
+      setLastMovedPlyBySquare({});
+      setSelectedSq(null);
+      setPeeksUsed(0);
+      setIllegalAttempts(0);
+      setFirstPeekMove(undefined);
+      setFirstIllegalMove(undefined);
+      setBlindStreak(0);
+      setMaxBlindStreak(0);
+      setAnchorMessage(null);
+      setErrorMessage(null);
+      setMistakeNotes([]);
+      setTempRevealMode('none');
+      setSummary(null);
+      setOptionsOpen(false);
 
-      setBlindStreak((s) => {
-        const next = s + 1;
-        setMaxBlindStreak((m) => Math.max(m, next));
-        return next;
-      });
-
-      if (settings.audioEnabled) {
-        void soundEngine.speakSan(mv.san, settings.speechRate);
-      } else if (settings.soundEffectsEnabled) {
-        soundEngine.playChime(
-          mv.san.includes('+') || mv.san.includes('#')
-            ? 'check'
-            : mv.captured
-              ? 'capture'
-              : 'move',
-        );
+      if (c.turn() !== chosenColor) {
+        setTimeout(() => void triggerBotMove(eloOverride, chosenColor), 350);
       }
-
-      if (autoRevealEvery > 0 && newPly % (autoRevealEvery * 2) === 0) {
-        flashBoard('normal', 3000);
-      }
-
-      checkGameOver(c);
-    } catch {
-      // ignore stale move
-    }
-  }, [
-    autoRevealEvery,
-    botElo,
-    checkGameOver,
-    flashBoard,
-    playerColor,
-    settings.audioEnabled,
-    settings.soundEffectsEnabled,
-    settings.speechRate,
-  ]);
-
-  const startNewGame = () => {
-    void soundEngine.preload();
-    clearActiveGame();
-    const initialFen = usesReducedSetup ? selectedSetup.fen : new Chess().fen();
-    const c = new Chess(initialFen);
-    chessRef.current = c;
-    finishedRef.current = false;
-    startedAtRef.current = Date.now();
-
-    setFen(c.fen());
-    setHistory([]);
-    setLastMove(null);
-    setLastMovedPlyBySquare({});
-    setSelectedSq(null);
-    setPeeksUsed(0);
-    setIllegalAttempts(0);
-    setFirstPeekMove(undefined);
-    setFirstIllegalMove(undefined);
-    setBlindStreak(0);
-    setMaxBlindStreak(0);
-    setAnchorMessage(null);
-    setErrorMessage(null);
-    setMistakeNotes([]);
-    setTempRevealMode('none');
-    setSummary(null);
-    setStarted(true);
-
-    if (c.turn() !== playerColor) {
-      setTimeout(() => void triggerBotMove(), 350);
-    }
-  };
+    },
+    [playerColor, selectedSetup, triggerBotMove, usesReducedSetup],
+  );
 
   const applyPlayerMove = useCallback(
     (moveInput: string | { from: Square; to: Square; promotion?: string }) => {
       const c = chessRef.current;
-      if (!started || summary || botThinking || c.turn() !== playerColor) return;
+      if (summary || botThinking || c.turn() !== playerColor) return;
 
       let mv = null;
       try {
@@ -554,7 +530,6 @@ export function BlindfoldPlayView({
       settings.audioEnabled,
       settings.soundEffectsEnabled,
       settings.speechRate,
-      started,
       summary,
       triggerBotMove,
     ],
@@ -675,9 +650,9 @@ export function BlindfoldPlayView({
       <DrillHeader
         title={def.title}
         subtitle={
-          started && !summary
-            ? `${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Local bot'} ${botElo} Elo · ${VIS_LABELS[visibility]} · Peeks ${peeksUsed}/${peekBudget === 99 ? '∞' : peekBudget}${targetMoves > 0 ? ` · Move ${Math.min(moveNum, targetMoves)}/${targetMoves}` : ''}`
-            : `Ring ${def.stage} · Step ${def.stepCode}`
+          !summary
+            ? `Step ${def.stepCode} · ${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Bot'} ${botElo} Elo · ${VIS_LABELS[visibility]}${targetMoves > 0 ? ` · Move ${Math.min(moveNum, targetMoves)}/${targetMoves}` : ''}`
+            : `Step ${def.stepCode}`
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -688,118 +663,86 @@ export function BlindfoldPlayView({
         <SessionSummary
           drillId={mode}
           record={summary}
-          onRepeat={startNewGame}
+          onRepeat={() => startNewGame()}
           onDone={onBack}
+          onNextStep={onNextStep}
         />
-      ) : !started ? (
-        <div className="max-w-xl mx-auto w-full px-4 py-6">
-          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                {def.title}
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                {def.summary}
-              </p>
-            </div>
-
-            {hasTiers && (
-              <TierSelector
-                drillId={mode}
-                selectedTier={tier}
-                srs={srs}
-                onSelectTier={handleSelectTier}
-              />
-            )}
-
-            {!hasTiers && (
-              <div className="text-xs text-[var(--ink-secondary)] bg-[var(--accent-ring-soft)] rounded-xl px-3.5 py-2.5 leading-relaxed">
-                <strong className="text-[var(--accent-ring)]">Milestone goal: </strong>
-                {def.mastery.description}
-              </div>
-            )}
-
-            {mode === 'mini-game' && (
-              <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Reduced-piece setup
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {MINI_GAME_SETUPS.map((setup) => (
-                    <button
-                      key={setup.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedSetup(setup);
-                        setBotElo(setup.recommendedElo);
-                      }}
-                      className={`text-left p-3 rounded-xl border cursor-pointer ${
-                        selectedSetup.id === setup.id
-                          ? 'bg-[var(--accent-ring-soft)] border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] border-[var(--border-subtle)] hover:bg-[var(--surface-subtle)]'
-                      }`}
-                    >
-                      <div className="text-sm font-semibold text-[var(--ink-primary)]">
-                        {setup.title}
-                      </div>
-                      <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                        {setup.goal}
-                      </div>
-                    </button>
+      ) : (
+        <div className="flex-1 max-w-5xl mx-auto w-full px-4 py-4 space-y-3">
+          {/* Compact top bar: quick visibility / setup + collapsible Options */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {mode === 'mini-game' && (
+                <select
+                  value={selectedSetup.id}
+                  onChange={(e) => {
+                    const found = MINI_GAME_SETUPS.find((s) => s.id === e.target.value);
+                    if (found) {
+                      setSelectedSetup(found);
+                      setBotElo(found.recommendedElo);
+                      startNewGame(found, 'w', found.recommendedElo);
+                    }
+                  }}
+                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+                >
+                  {MINI_GAME_SETUPS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
                   ))}
-                </div>
-              </div>
-            )}
+                </select>
+              )}
 
-            {/* Visibility Mode */}
-            <div>
-              <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                Piece visibility
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {(
-                  ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank', 'normal'] as VisibilityMode[]
-                ).map((vis) => (
-                  <button
-                    key={vis}
-                    type="button"
-                    onClick={() => setVisibility(vis)}
-                    className={`py-2 px-2.5 rounded-lg text-xs font-semibold border cursor-pointer ${
-                      visibility === vis
-                        ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                        : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {VIS_LABELS[vis]}
-                  </button>
-                ))}
-              </div>
+              {(
+                ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank'] as VisibilityMode[]
+              ).map((vis) => (
+                <button
+                  key={vis}
+                  type="button"
+                  onClick={() => setVisibility(vis)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                    visibility === vis
+                      ? 'bg-[var(--accent-ring)] text-white'
+                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {VIS_LABELS[vis]}
+                </button>
+              ))}
             </div>
 
-            {/* Bot Elo */}
-            <div>
-              <div className="flex justify-between text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                <span>Bot strength</span>
-                <span className="font-notation font-semibold text-[var(--ink-primary)]">
-                  {botElo} Elo
-                </span>
-              </div>
-              <input
-                type="range"
-                min={400}
-                max={1800}
-                step={50}
-                value={botElo}
-                onChange={(e) => setBotElo(Number(e.target.value))}
-                className="w-full accent-[var(--accent-ring)]"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-primary)] cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {optionsOpen ? 'Hide options' : 'Options'}
+            </button>
+          </div>
 
-            <div className="grid grid-cols-2 gap-3">
+          {optionsOpen && (
+            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
               <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Play as
+                <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
+                  <span>Bot strength</span>
+                  <span className="font-notation font-semibold text-[var(--ink-primary)]">
+                    {botElo} Elo
+                  </span>
                 </div>
+                <input
+                  type="range"
+                  min={400}
+                  max={1800}
+                  step={50}
+                  value={botElo}
+                  onChange={(e) => setBotElo(Number(e.target.value))}
+                  className="w-full accent-[var(--accent-ring)]"
+                />
+              </div>
+
+              <div>
+                <div className="font-medium text-[var(--ink-secondary)] mb-1">Play as</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
@@ -811,8 +754,11 @@ export function BlindfoldPlayView({
                       key={c}
                       type="button"
                       disabled={usesReducedSetup && c === 'b'}
-                      onClick={() => setPlayerColor(c)}
-                      className={`py-2 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-40 ${
+                      onClick={() => {
+                        setPlayerColor(c);
+                        startNewGame(selectedSetup, c, botElo);
+                      }}
+                      className={`py-1.5 rounded-lg font-semibold border cursor-pointer disabled:opacity-40 ${
                         playerColor === c
                           ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                           : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
@@ -825,9 +771,7 @@ export function BlindfoldPlayView({
               </div>
 
               <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Peek budget
-                </div>
+                <div className="font-medium text-[var(--ink-secondary)] mb-1">Peek budget</div>
                 <div className="grid grid-cols-4 gap-1">
                   {[
                     [0, '0'],
@@ -839,7 +783,7 @@ export function BlindfoldPlayView({
                       key={n}
                       type="button"
                       onClick={() => setPeekBudget(Number(n))}
-                      className={`py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+                      className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
                         peekBudget === Number(n)
                           ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                           : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
@@ -850,217 +794,226 @@ export function BlindfoldPlayView({
                   ))}
                 </div>
               </div>
-            </div>
 
-            {mode.startsWith('blindfold') && (
               <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Auto-reveal cadence
+                <div className="font-medium text-[var(--ink-secondary)] mb-1">
+                  {mode === 'opening-sprint' ? 'Sprint length' : 'Auto-reveal'}
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    [0, 'Off'],
-                    [2, 'Every 2'],
-                    [4, 'Every 4'],
-                    [8, 'Every 8'],
-                  ].map(([n, label]) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setAutoRevealEvery(Number(n))}
-                      className={`py-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                        autoRevealEvery === Number(n)
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={startNewGame}
-              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
-            >
-              {targetMoves > 0 ? `Start ${targetMoves}-move opening sprint` : 'Start game'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 max-w-5xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
-          <div className="w-full max-w-[480px] space-y-2.5">
-            <ChessBoard
-              pieces={boardPieces}
-              orientation={playerColor}
-              visibility={activeVisibility}
-              showCoordinates={settings.showCoordinates}
-              selectedSquare={selectedSq}
-              lastMove={activeVisibility === 'blank' ? null : lastMove}
-              highlightSquares={legalTargetsForSelected}
-              onSquareClick={handleBoardClick}
-              disabled={!isPlayerTurn || botThinking}
-            />
-
-            <div className="flex items-center justify-between text-xs px-1 text-[var(--ink-secondary)]">
-              <span>
-                {botThinking ? 'Bot is thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
-              </span>
-              <span>
-                Blind streak: <strong>{blindStreak}p</strong> · Illegal:{' '}
-                <strong>{illegalAttempts}</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="w-full max-w-[480px] lg:w-96 flex flex-col gap-3">
-            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                  Moves ({history.length} plies{targetMoves > 0 ? ` / ${targetMoves * 2}` : ''})
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleReplayLastTwo()}
-                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    Last 2
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => concludeGame('completed')}
-                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md text-[var(--accent-coral)] hover:bg-[var(--accent-coral-soft)] cursor-pointer"
-                  >
-                    <Flag className="w-3.5 h-3.5" />
-                    End & save
-                  </button>
-                </div>
-              </div>
-
-              <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-2.5 max-h-24 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
-                {history.length === 0
-                  ? 'No moves yet.'
-                  : history.map((mv, idx) => (
-                      <span
-                        key={idx}
-                        className={
-                          idx === history.length - 1
-                            ? 'font-bold text-[var(--accent-ring)]'
-                            : ''
-                        }
+                {mode === 'opening-sprint' ? (
+                  <div className="grid grid-cols-3 gap-1">
+                    {[6, 8, 10].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setTargetMoves(m)}
+                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                          targetMoves === m
+                            ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                            : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                        }`}
                       >
-                        {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
-                        {mv}{' '}
-                      </span>
+                        {m}m
+                      </button>
                     ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-4 gap-1">
+                    {[
+                      [0, 'Off'],
+                      [2, '2m'],
+                      [4, '4m'],
+                      [8, '8m'],
+                    ].map(([n, label]) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setAutoRevealEvery(Number(n))}
+                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                          autoRevealEvery === Number(n)
+                            ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                            : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+            </div>
+          )}
 
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleVerbalRecap}
-                  className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
-                  Anchor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQueryOpen((q) => !q)}
-                  className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
-                  Query piece
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePeek(visibility === 'blank' ? 'tokens' : 'normal')}
-                  className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {visibility === 'blank' ? 'Token 2s' : 'Peek'}
-                </button>
+          <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
+            <div className="w-full max-w-[480px] space-y-2.5">
+              <ChessBoard
+                pieces={boardPieces}
+                orientation={playerColor}
+                visibility={activeVisibility}
+                showCoordinates={settings.showCoordinates}
+                selectedSquare={selectedSq}
+                lastMove={activeVisibility === 'blank' ? null : lastMove}
+                highlightSquares={legalTargetsForSelected}
+                onSquareClick={handleBoardClick}
+                disabled={!isPlayerTurn || botThinking}
+              />
+
+              <div className="flex items-center justify-between text-xs px-1 text-[var(--ink-secondary)]">
+                <span>
+                  {botThinking ? 'Bot is thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
+                </span>
+                <span>
+                  Blind streak: <strong>{blindStreak}p</strong> · Illegal:{' '}
+                  <strong>{illegalAttempts}</strong>
+                </span>
               </div>
-
-              {visibility === 'blank' && (
-                <button
-                  type="button"
-                  onClick={() => handlePeek('normal')}
-                  disabled={peekBudget !== 99 && peeksUsed >= peekBudget}
-                  className="w-full py-1.5 px-3 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  Full peek ({peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget})
-                </button>
-              )}
-
-              {queryOpen && (
-                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
-                  {(
-                    [
-                      ['k', 'Kings'],
-                      ['q', 'Queens'],
-                      ['r', 'Rooks'],
-                      ['b', 'Bishops'],
-                      ['n', 'Knights'],
-                    ] as Array<[PieceType, string]>
-                  ).map(([pt, label]) => (
-                    <button
-                      key={pt}
-                      type="button"
-                      onClick={() => {
-                        const msg = queryPieceLocations(fen, pt);
-                        setAnchorMessage(msg);
-                        if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
-                        setQueryOpen(false);
-                      }}
-                      className="text-xs px-2.5 py-1 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {anchorMessage && (
-                <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-relaxed">
-                  {anchorMessage}
-                </div>
-              )}
-
-              {errorMessage && (
-                <div className="rounded-xl px-3 py-2 text-xs font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
-                  {errorMessage}
-                </div>
-              )}
             </div>
 
-            <SanKeypad
-              mode="san"
-              legalSans={legalSans}
-              disabled={!isPlayerTurn || botThinking}
-              onSubmit={(san) => applyPlayerMove(san)}
-              placeholder="Enter move or tap board"
-            />
+            <div className="w-full max-w-[480px] lg:w-96 flex flex-col gap-3">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                    Moves ({history.length} plies{targetMoves > 0 ? ` / ${targetMoves * 2}` : ''})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleReplayLastTwo()}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      Last 2
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => concludeGame('completed')}
+                      className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md text-[var(--accent-coral)] hover:bg-[var(--accent-coral-soft)] cursor-pointer"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      End & save
+                    </button>
+                  </div>
+                </div>
 
-            <VoiceControl
-              onTranscript={handleVoice}
-              hint='Say move ("Knight f3", "O-O") or "recap", "where are the knights"'
-            />
+                <div className="font-notation text-xs bg-[var(--surface-subtle)] rounded-xl p-2.5 max-h-24 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
+                  {history.length === 0
+                    ? 'Make your first move on the board, keypad, or voice.'
+                    : history.map((mv, idx) => (
+                        <span
+                          key={idx}
+                          className={
+                            idx === history.length - 1
+                              ? 'font-bold text-[var(--accent-ring)]'
+                              : ''
+                          }
+                        >
+                          {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                          {mv}{' '}
+                        </span>
+                      ))}
+                </div>
 
-            <button
-              type="button"
-              onClick={startNewGame}
-              className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center gap-1 py-1 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Restart game
-            </button>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleVerbalRecap}
+                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
+                    Anchor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQueryOpen((q) => !q)}
+                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
+                    Query piece
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePeek(visibility === 'blank' ? 'tokens' : 'normal')}
+                    className="py-2 px-2 rounded-lg text-xs font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {visibility === 'blank' ? 'Token 2s' : 'Peek'}
+                  </button>
+                </div>
+
+                {visibility === 'blank' && (
+                  <button
+                    type="button"
+                    onClick={() => handlePeek('normal')}
+                    disabled={peekBudget !== 99 && peeksUsed >= peekBudget}
+                    className="w-full py-1.5 px-3 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Full peek ({peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget})
+                  </button>
+                )}
+
+                {queryOpen && (
+                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                    {(
+                      [
+                        ['k', 'Kings'],
+                        ['q', 'Queens'],
+                        ['r', 'Rooks'],
+                        ['b', 'Bishops'],
+                        ['n', 'Knights'],
+                      ] as Array<[PieceType, string]>
+                    ).map(([pt, label]) => (
+                      <button
+                        key={pt}
+                        type="button"
+                        onClick={() => {
+                          const msg = queryPieceLocations(fen, pt);
+                          setAnchorMessage(msg);
+                          if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
+                          setQueryOpen(false);
+                        }}
+                        className="text-xs px-2.5 py-1 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {anchorMessage && (
+                  <div className="rounded-xl px-3 py-2 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-relaxed">
+                    {anchorMessage}
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div className="rounded-xl px-3 py-2 text-xs font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
+                    {errorMessage}
+                  </div>
+                )}
+              </div>
+
+              <SanKeypad
+                mode="san"
+                legalSans={legalSans}
+                disabled={!isPlayerTurn || botThinking}
+                onSubmit={(san) => applyPlayerMove(san)}
+                placeholder="Enter move or tap board"
+              />
+
+              <VoiceControl
+                onTranscript={handleVoice}
+                hint='Say move ("Knight f3", "O-O") or "recap", "where are the knights"'
+              />
+
+              <button
+                type="button"
+                onClick={() => startNewGame()}
+                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center gap-1 py-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Restart game
+              </button>
+            </div>
           </div>
         </div>
       )}
