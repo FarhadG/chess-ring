@@ -1,0 +1,293 @@
+interface SpriteManifest {
+  voice: string;
+  rate?: string;
+  clips: Record<string, [number, number]>; // [startSec, durSec]
+}
+
+const BREATH_BEFORE = new Set([
+  'check',
+  'checkmate',
+  'and',
+  'promotes_to',
+  'promotes_to_queen',
+  'promotes_to_rook',
+  'promotes_to_bishop',
+  'promotes_to_knight',
+]);
+
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+  private spriteBuffer: AudioBuffer | null = null;
+  private manifest: SpriteManifest | null = null;
+  private loadingPromise: Promise<boolean> | null = null;
+  private activeSources: AudioBufferSourceNode[] = [];
+  private seqToken = 0;
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  /** Preload the offline notation sprite once on first interaction. */
+  async preload(): Promise<boolean> {
+    if (this.spriteBuffer && this.manifest) return true;
+    if (this.loadingPromise) return this.loadingPromise;
+
+    this.loadingPromise = (async () => {
+      try {
+        const ctx = this.ensureContext();
+        if (!ctx) return false;
+        const [manifestRes, audioRes] = await Promise.all([
+          fetch('/audio/notation-sprite.json'),
+          fetch('/audio/notation-sprite.mp3'),
+        ]);
+        if (!manifestRes.ok || !audioRes.ok) return false;
+        this.manifest = (await manifestRes.json()) as SpriteManifest;
+        const arr = await audioRes.arrayBuffer();
+        this.spriteBuffer = await ctx.decodeAudioData(arr);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    return this.loadingPromise;
+  }
+
+  stopSpeech(): void {
+    this.seqToken++;
+    for (const src of this.activeSources) {
+      try {
+        src.stop();
+      } catch {
+        // already stopped
+      }
+    }
+    this.activeSources = [];
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  /**
+   * Play a sequence of pre-recorded natural sprite clips with human-like pacing.
+   * Resolves once the full phrase finishes playing (or immediately if interrupted).
+   */
+  async playClips(keys: string[], rate = 1.0): Promise<void> {
+    const token = ++this.seqToken;
+    this.stopCurrentSourcesOnly();
+
+    const loaded = await this.preload();
+    const ctx = this.ensureContext();
+    if (!loaded || !ctx || !this.spriteBuffer || !this.manifest) {
+      this.speakFreeText(
+        keys
+          .map((k) => k.replace(/_/g, ' ').replace(/^file_|^rank_/, ''))
+          .join(' '),
+        rate,
+      );
+      return;
+    }
+    if (token !== this.seqToken) return;
+
+    const clampedRate = Math.max(0.7, Math.min(1.3, rate));
+    const startWhen = ctx.currentTime + 0.03;
+    let when = startWhen;
+
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const entry = this.manifest.clips[key];
+      if (!entry) continue;
+
+      if (i > 0) {
+        const prev = keys[i - 1];
+        const gap = BREATH_BEFORE.has(key)
+          ? 0.21
+          : prev === 'and'
+            ? 0.13
+            : 0.095;
+        when += gap / clampedRate;
+      }
+
+      const [start, dur] = entry;
+      const src = ctx.createBufferSource();
+      src.buffer = this.spriteBuffer;
+      src.playbackRate.value = clampedRate;
+      src.connect(ctx.destination);
+      src.start(when, start, dur);
+      this.activeSources.push(src);
+      when += dur / clampedRate;
+    }
+
+    const totalMs = Math.max(0, Math.round((when - startWhen) * 1000));
+    if (totalMs > 0) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(() => resolve(), totalMs);
+      });
+    }
+  }
+
+  private stopCurrentSourcesOnly(): void {
+    for (const src of this.activeSources) {
+      try {
+        src.stop();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeSources = [];
+  }
+
+  /** Convert algebraic SAN (e.g. "Nxf7+", "O-O", "e8=Q#") into natural phrase clips and play. */
+  async speakSan(san: string, rate = 1.0): Promise<void> {
+    const keys = sanToClipKeys(san);
+    if (keys.length > 0) {
+      await this.playClips(keys, rate);
+    }
+  }
+
+  async speakSquare(square: string, rate = 1.0): Promise<void> {
+    const key = square.toLowerCase();
+    await this.playClips([key], rate);
+  }
+
+  async speakTwoSquares(s1: string, s2: string, rate = 1.0): Promise<void> {
+    await this.playClips([s1.toLowerCase(), 'and', s2.toLowerCase()], rate);
+  }
+
+  /** Use Web Speech API at a calm pace for longer structured verbal anchors and queries. */
+  speakFreeText(text: string, rate = 1.0): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      // Browser TTS tends to sound rushed at 1.0; calm it slightly for visualization
+      utter.rate = Math.max(0.7, Math.min(1.15, rate * 0.88));
+      utter.lang = 'en-US';
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find((v) =>
+        /Andrew|Ava|Samantha|Daniel|Karen|Google US English/i.test(v.name),
+      );
+      if (preferred) utter.voice = preferred;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore unsupported environments
+    }
+  }
+
+  /** Tactile synthesized Web Audio chimes for instant feedback without external sound files. */
+  playChime(kind: 'move' | 'capture' | 'check' | 'correct' | 'wrong'): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const tone = (
+      freq: number,
+      startOffset: number,
+      dur: number,
+      type: OscillatorType = 'sine',
+      gainVal = 0.08,
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur + 0.02);
+    };
+
+    if (kind === 'move') {
+      tone(210, 0, 0.07, 'triangle', 0.09);
+    } else if (kind === 'capture') {
+      tone(160, 0, 0.09, 'sawtooth', 0.06);
+      tone(110, 0.04, 0.08, 'triangle', 0.07);
+    } else if (kind === 'check') {
+      tone(587, 0, 0.11, 'sine', 0.08);
+      tone(784, 0.09, 0.14, 'sine', 0.08);
+    } else if (kind === 'correct') {
+      tone(523.25, 0, 0.1, 'sine', 0.07);
+      tone(659.25, 0.07, 0.14, 'sine', 0.07);
+    } else if (kind === 'wrong') {
+      tone(220, 0, 0.12, 'triangle', 0.09);
+      tone(175, 0.1, 0.18, 'triangle', 0.08);
+    }
+  }
+}
+
+/**
+ * Convert algebraic SAN into natural whole-phrase clip keys:
+ * - Nf3      -> ["knight_to", "f3"]              ("Knight to F3")
+ * - Bxf7+    -> ["bishop_takes", "f7", "check"]  ("Bishop takes F7 ... check")
+ * - exd5     -> ["file_e_takes", "d5"]           ("E takes D5")
+ * - Nbd2     -> ["knight", "file_b", "to", "d2"] ("Knight from B to D2")
+ * - e8=Q#    -> ["e8", "promotes_to_queen", "checkmate"]
+ */
+export function sanToClipKeys(san: string): string[] {
+  const clean = san.trim();
+  const keys: string[] = [];
+
+  if (clean.startsWith('O-O-O')) {
+    keys.push('castles_queenside');
+  } else if (clean.startsWith('O-O')) {
+    keys.push('castles_kingside');
+  } else {
+    const pieceMap: Record<string, string> = {
+      K: 'king',
+      Q: 'queen',
+      R: 'rook',
+      B: 'bishop',
+      N: 'knight',
+    };
+    const body = clean.replace(/[+#!?]/g, '');
+    const [movePart, promoPart] = body.split('=');
+
+    const m = movePart.match(/^([KQRBN])?([a-h])?([1-8])?(x)?([a-h][1-8])$/);
+    if (m) {
+      const [, piece, disFile, disRank, capture, dest] = m;
+      const pieceKey = piece ? pieceMap[piece] : null;
+
+      if (pieceKey && !disFile && !disRank) {
+        // Most common case: natural 2-chunk phrase ("Knight to F3" or "Bishop takes F7")
+        keys.push(capture ? `${pieceKey}_takes` : `${pieceKey}_to`);
+        keys.push(dest);
+      } else if (!pieceKey && disFile && capture && !disRank) {
+        // Pawn capture: "E takes D5"
+        keys.push(`file_${disFile}_takes`, dest);
+      } else {
+        // Disambiguated piece move or plain pawn move
+        if (pieceKey) keys.push(pieceKey);
+        if (disFile) keys.push(`file_${disFile}`);
+        if (disRank) keys.push(`rank_${disRank}`);
+        if (capture) keys.push('takes');
+        else if (pieceKey) keys.push('to');
+        keys.push(dest);
+      }
+    }
+
+    if (promoPart && pieceMap[promoPart[0]]) {
+      keys.push(`promotes_to_${pieceMap[promoPart[0]]}`);
+    }
+  }
+
+  if (clean.includes('#')) keys.push('checkmate');
+  else if (clean.includes('+')) keys.push('check');
+  return keys;
+}
+
+export const soundEngine = new SoundEngine();

@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #f3f5f2;
+  --surface-panel: #ffffff;
+  --surface-subtle: #e9eee9;
+  --surface-dark: #18221d;
+  --surface-dark-elevated: #212f28;
+  --border-subtle: #d6dfd8;
+  --border-strong: #b7c6bc;
+  --ink-primary: #141c18;
+  --ink-secondary: #4d5e55;
+  --ink-muted: #6f8077;
+  --ink-on-dark: #f1f5f2;
+  --ink-on-dark-muted: #9eb0a5;
+  --accent-ring: #1f6f50;
+  --accent-ring-hover: #18583f;
+  --accent-ring-soft: #e2f1ea;
+  --accent-amber: #b87314;
+  --accent-amber-soft: #f9eedc;
+  --accent-coral: #b83a2d;
+  --accent-coral-soft: #fbe9e7;
+
+  /* Tournament club board colors */
+  --sq-light: #e7e3d5;
+  --sq-dark: #6d8c78;
+  --sq-light-blind: #24312b;
+  --sq-dark-blind: #1b2520;
+  --sq-select: #d8a738;
+  --sq-last-light: #d7dca0;
+  --sq-last-dark: #8ca860;
+  --sq-danger: rgba(184, 58, 45, 0.55);
+  --sq-target: rgba(31, 111, 80, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-feature-settings: 'cv02', 'cv03', 'cv04';
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-notation {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+/* Safe-area padding for mobile PWA bottom nav */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes audio-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.animate-audio-pulse {
+  animation: audio-pulse 1.6s ease-in-out infinite;
+}

@@ -1,0 +1,173 @@
+import { BookOpen, EyeOff, Grid2X2, Swords, Volume2 } from 'lucide-react';
+import type { DrillId, UserSettings } from '../types/chess';
+import { soundEngine } from '../audio/soundEngine';
+
+interface PlayPageProps {
+  settings: UserSettings;
+  onUpdateSettings: (partial: Partial<UserSettings>) => void;
+  onStartDrill: (drillId: DrillId) => void;
+}
+
+export function PlayPage({
+  settings,
+  onUpdateSettings,
+  onStartDrill,
+}: PlayPageProps) {
+  const modes: Array<{
+    id: DrillId;
+    title: string;
+    subtitle: string;
+    icon: typeof Swords;
+    cta: string;
+  }> = [
+    {
+      id: 'blindfold-game',
+      title: 'Full Blindfold Game vs Stockfish',
+      subtitle:
+        'Blank board, scaled 400–1800 Elo offline bot, peek budget, auto-reveal cadence, verbal anchors, keypad, and voice.',
+      icon: EyeOff,
+      cta: 'Play blindfolded',
+    },
+    {
+      id: 'token-game',
+      title: 'Token & Fade-Out Full Game',
+      subtitle:
+        'Use NoirChess-style colored tokens, identical neutral tokens, or fade-out pieces that vanish after moving.',
+      icon: Grid2X2,
+      cta: 'Play token game',
+    },
+    {
+      id: 'mini-game',
+      title: 'Reduced-Piece Mini-Games',
+      subtitle:
+        'Practice 3 to 10 piece endgames (K+R, K+Q, rook endgames, minor skirmishes) before holding a full 32-piece board.',
+      icon: Swords,
+      cta: 'Start mini-game',
+    },
+    {
+      id: 'master-miniatures',
+      title: 'Follow Classical Miniatures',
+      subtitle:
+        'Step through famous forcing games blindfolded for 2 to 12 plies at a time with active verification checks.',
+      icon: BookOpen,
+      cta: 'Follow a game',
+    },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-1.5">
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)] m-0">
+          Play & Game Simulation
+        </h1>
+        <p className="text-sm text-[var(--ink-secondary)] m-0 max-w-2xl">
+          Every play mode runs locally in your browser with Stockfish WASM and pre-recorded notation audio, so you can play offline on commutes.
+        </p>
+      </header>
+
+      <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
+        {modes.map(({ id, title, subtitle, icon: Icon, cta }) => (
+          <div
+            key={id}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5"
+          >
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="p-2.5 rounded-xl bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] shrink-0">
+                <Icon className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[var(--ink-primary)] m-0">
+                  {title}
+                </h2>
+                <p className="text-xs text-[var(--ink-secondary)] mt-1 m-0 leading-relaxed max-w-xl">
+                  {subtitle}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onStartDrill(id)}
+              className="shrink-0 self-start sm:self-center px-4 py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-xs font-semibold cursor-pointer"
+            >
+              {cta}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Quick Audio & Preferences */}
+      <section className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-4">
+        <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
+          <Volume2 className="w-4 h-4 text-[var(--accent-ring)]" />
+          Training defaults
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Spoken notation audio</span>
+            <input
+              type="checkbox"
+              checked={settings.audioEnabled}
+              onChange={(e) => onUpdateSettings({ audioEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Chimes & move sounds</span>
+            <input
+              type="checkbox"
+              checked={settings.soundEffectsEnabled}
+              onChange={(e) => onUpdateSettings({ soundEffectsEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <label className="flex items-center justify-between py-2 border-b border-[var(--border-subtle)] cursor-pointer">
+            <span className="text-[var(--ink-primary)]">Show board edge coordinates</span>
+            <input
+              type="checkbox"
+              checked={settings.showCoordinates}
+              onChange={(e) => onUpdateSettings({ showCoordinates: e.target.checked })}
+              className="w-4 h-4 accent-[var(--accent-ring)]"
+            />
+          </label>
+
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-[var(--border-subtle)]">
+            <div>
+              <div className="text-[var(--ink-primary)]">
+                Speech pace ({settings.speechRate.toFixed(2)}×)
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {settings.speechRate <= 0.85
+                  ? 'Slow'
+                  : settings.speechRate >= 1.12
+                    ? 'Brisk'
+                    : 'Calm natural'}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.75}
+                max={1.2}
+                step={0.05}
+                value={settings.speechRate}
+                onChange={(e) => onUpdateSettings({ speechRate: Number(e.target.value) })}
+                className="w-24 accent-[var(--accent-ring)]"
+              />
+              <button
+                type="button"
+                onClick={() => void soundEngine.speakSan('Nxf7+', settings.speechRate)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+              >
+                Test
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

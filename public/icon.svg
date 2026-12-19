@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#18221D"/>
+  <!-- 6-segment ChessRing -->
+  <circle cx="256" cy="256" r="176" stroke="#2D4036" stroke-width="24"/>
+  <circle
+    cx="256"
+    cy="256"
+    r="176"
+    stroke="#2FA677"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-dasharray="145 40"
+    transform="rotate(-90 256 256)"
+  />
+  <!-- Minimalist knight silhouette inside the ring -->
+  <path
+    d="M204 342h108v-22H204v22zm18-36h74c-4-44 26-70 26-114 0-34-24-58-62-58-12 0-22 3-31 9l-13-15-10 22c-16 14-26 36-30 56l26 11 22-17c6 12-4 32-19 52-7 10-12 22-13 54z"
+    fill="#F3F5F2"
+  />
+  <circle cx="238" cy="184" r="7" fill="#18221D"/>
+</svg>

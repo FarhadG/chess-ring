@@ -1,0 +1,160 @@
+import { CheckCircle2, Headphones, Lock, Mic, RefreshCw } from 'lucide-react';
+import type { DrillId, SessionRecord } from '../types/chess';
+import {
+  computeAllDrillSrs,
+  DRILLS,
+  getStageProgress,
+  SRS_BOX_LABELS,
+  STAGES,
+} from '../data/curriculum';
+
+interface StagesPageProps {
+  sessions: SessionRecord[];
+  onStartDrill: (drillId: DrillId) => void;
+}
+
+export function StagesPage({ sessions, onStartDrill }: StagesPageProps) {
+  const srsMap = computeAllDrillSrs(sessions);
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-1.5">
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--ink-primary)] m-0">
+          Blindfold Track — 6 Progressive Stages
+        </h1>
+        <p className="text-sm text-[var(--ink-secondary)] m-0 max-w-2xl">
+          Drills unlock in strict order as you pass each prerequisite. Once mastered, skills graduate to spaced repetition (1d → 3d → 7d → 14d → 30d) so earlier foundations stay sharp.
+        </p>
+      </header>
+
+      <div className="space-y-7">
+        {STAGES.map((stage) => {
+          const progressPct = Math.round(getStageProgress(stage.id, sessions) * 100);
+          return (
+            <section key={stage.id} className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-[var(--ink-primary)] m-0">
+                    Stage {stage.id}: {stage.title}{' '}
+                    <span className="text-xs font-normal text-[var(--ink-muted)] ml-1">
+                      ({stage.weeksLabel})
+                    </span>
+                  </h2>
+                  <p className="text-xs text-[var(--ink-secondary)] mt-0.5 m-0">
+                    {stage.goal}
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[var(--accent-ring)]">
+                  {progressPct}% complete
+                </span>
+              </div>
+
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
+                {stage.drillIds.map((drillId) => {
+                  const drill = DRILLS[drillId];
+                  const st = srsMap[drillId];
+                  const isLocked = !st.unlocked;
+                  const bestAcc =
+                    st.bestAccuracy !== null ? Math.round(st.bestAccuracy * 100) : null;
+                  const reqNames = st.missingPrerequisites
+                    .map((id) => DRILLS[id].shortTitle)
+                    .join(' & ');
+
+                  return (
+                    <div
+                      key={drillId}
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3.5 ${
+                        isLocked ? 'bg-[var(--surface-canvas)]/60' : ''
+                      }`}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-notation text-xs text-[var(--ink-muted)]">
+                            {drill.order}.
+                          </span>
+                          <span
+                            className={`text-sm font-semibold ${
+                              isLocked ? 'text-[var(--ink-secondary)]' : 'text-[var(--ink-primary)]'
+                            }`}
+                          >
+                            {drill.title}
+                          </span>
+
+                          {st.status === 'review-due' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]">
+                              <RefreshCw className="w-3 h-3" />
+                              Review due · {SRS_BOX_LABELS[st.box]}
+                            </span>
+                          )}
+                          {st.status === 'scheduled' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]">
+                              <CheckCircle2 className="w-3 h-3" />
+                              {SRS_BOX_LABELS[st.box]} · in {st.daysUntilDue}d
+                            </span>
+                          )}
+                          {st.status === 'learning' && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                              In progress
+                            </span>
+                          )}
+                          {isLocked && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-muted)]">
+                              <Lock className="w-3 h-3" />
+                              After {reqNames}
+                            </span>
+                          )}
+
+                          {drill.supportsAudioOnly && (
+                            <Headphones
+                              className="w-3.5 h-3.5 text-[var(--ink-muted)]"
+                              aria-label="Audio-ready"
+                            />
+                          )}
+                          {drill.supportsVoice && (
+                            <Mic
+                              className="w-3.5 h-3.5 text-[var(--ink-muted)]"
+                              aria-label="Voice supported"
+                            />
+                          )}
+                        </div>
+                        <p className="text-xs text-[var(--ink-secondary)] m-0">
+                          {drill.summary}
+                        </p>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          Mastery: {drill.mastery.description}
+                          {bestAcc !== null
+                            ? ` · Best: ${bestAcc}% (${st.sessionsCount} ${st.sessionsCount === 1 ? 'run' : 'runs'})`
+                            : ''}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onStartDrill(drillId)}
+                        className={`shrink-0 self-start sm:self-center px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          st.status === 'review-due'
+                            ? 'bg-[var(--accent-amber)] text-white hover:opacity-90'
+                            : isLocked
+                              ? 'border border-[var(--border-subtle)] bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:border-[var(--border-strong)]'
+                              : 'bg-[var(--surface-subtle)] hover:bg-[var(--accent-ring)] hover:text-white text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {st.status === 'review-due'
+                          ? 'Review now'
+                          : isLocked
+                            ? 'Try anyway'
+                            : st.sessionsCount === 0
+                              ? 'Start'
+                              : 'Practice'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
