@@ -84,7 +84,7 @@ export function RingVisual({
           {overallPct}%
         </span>
         <span className="text-xs text-[var(--ink-muted)] mt-0.5">
-          Stage {activeStage} active
+          Ring {activeStage} active
         </span>
       </div>
     </div>

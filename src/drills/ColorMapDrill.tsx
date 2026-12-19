@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Grid2X2, Paintbrush, Sparkles, Volume2 } from 'lucide-react';
-import type { SessionRecord, SquareStat, UserSettings } from '../types/chess';
+import type {
+  DrillSrsState,
+  SessionRecord,
+  SquareStat,
+  TierLevel,
+  UserSettings,
+} from '../types/chess';
 import {
   ALL_SQUARES,
   getQuadrantSquares,
@@ -15,6 +21,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
+import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
 type ColorMapMode = 'quadrant' | 'full-wireframe' | 'fading-grid' | 'paint';
@@ -22,6 +29,8 @@ type ColorMapMode = 'quadrant' | 'full-wireframe' | 'fading-grid' | 'paint';
 interface ColorMapDrillProps {
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
+  srs?: DrillSrsState;
+  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
@@ -54,15 +63,28 @@ function pickWeightedFromPool(
 export function ColorMapDrill({
   settings,
   squareStats,
+  srs,
+  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
 }: ColorMapDrillProps) {
-  const [subMode, setSubMode] = useState<ColorMapMode>('quadrant');
+  const defaultTier: TierLevel = initialTier ?? srs?.recommendedTier ?? 1;
+  const [tier, setTier] = useState<TierLevel>(defaultTier);
+  const [subMode, setSubMode] = useState<ColorMapMode>(
+    defaultTier === 1 ? 'paint' : defaultTier === 2 ? 'quadrant' : 'fading-grid',
+  );
   const [quadrantId, setQuadrantId] = useState<QuadrantId>('a1-d4');
   const [showLandmarkDots, setShowLandmarkDots] = useState(true);
   const [started, setStarted] = useState(false);
+
+  const handleSelectTier = (t: TierLevel) => {
+    setTier(t);
+    if (t === 1) setSubMode('paint');
+    else if (t === 2) setSubMode('quadrant');
+    else setSubMode('fading-grid');
+  };
 
   // Quiz state (modes: quadrant, full-wireframe, fading-grid)
   const [targetSq, setTargetSq] = useState<Square>('d4');
@@ -190,6 +212,7 @@ export function ColorMapDrill({
             id: crypto.randomUUID(),
             drillId: 'color-map',
             stage: 1,
+            tier: subMode === 'fading-grid' ? 3 : 2,
             startedAt: startedAtRef.current,
             completedAt: Date.now(),
             durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -248,6 +271,7 @@ export function ColorMapDrill({
           id: crypto.randomUUID(),
           drillId: 'color-map',
           stage: 1,
+          tier: 1,
           startedAt: startedAtRef.current,
           completedAt: Date.now(),
           durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -353,13 +377,13 @@ export function ColorMapDrill({
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
-        title="Color Map Bridge"
+        title="Color Landmarks"
         subtitle={
           started && !summary
             ? subMode === 'paint'
-              ? `Paint ${quadrantId} · ${paintedDark.size}/${quadrantDarkTargets.length} dark squares`
-              : `${index + 1} of ${QUIZ_TOTAL} · ${correct} correct`
-            : 'Stage 1 · Visual Color Reinforcement'
+              ? `Tier 1 · Paint ${quadrantId} · ${paintedDark.size}/${quadrantDarkTargets.length}`
+              : `Tier ${tier} · ${index + 1} of ${QUIZ_TOTAL} · ${correct} correct`
+            : 'Ring 1 · Step 1.2'
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -385,10 +409,17 @@ export function ColorMapDrill({
               </p>
             </div>
 
+            <TierSelector
+              drillId="color-map"
+              selectedTier={tier}
+              srs={srs}
+              onSelectTier={handleSelectTier}
+            />
+
             {/* Mode selector */}
             <div className="space-y-2">
               <div className="text-xs font-medium text-[var(--ink-secondary)]">
-                Progression step
+                Mode detail
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {(

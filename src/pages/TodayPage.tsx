@@ -1,4 +1,5 @@
 import {
+  Award,
   CalendarClock,
   CheckCircle2,
   Circle,
@@ -12,11 +13,13 @@ import type {
   ActiveGameSnapshot,
   DrillId,
   SessionRecord,
+  TierLevel,
   UserSettings,
 } from '../types/chess';
 import {
   buildDailyRing,
   computeAllDrillSrs,
+  computeRingMilestones,
   computeStreakDays,
   DRILL_ORDER,
   DRILLS,
@@ -36,7 +39,7 @@ interface TodayPageProps {
   activeGame: ActiveGameSnapshot | null;
   onResumeGame: () => void;
   onDiscardGame: () => void;
-  onStartDrill: (drillId: DrillId) => void;
+  onStartDrill: (drillId: DrillId, tier?: TierLevel) => void;
   onGoStages: () => void;
 }
 
@@ -51,6 +54,8 @@ export function TodayPage({
 }: TodayPageProps) {
   const srsMap = computeAllDrillSrs(sessions);
   const stageProgress = STAGES.map((st) => getStageProgress(st.id, sessions));
+  const milestones = computeRingMilestones(sessions, settings.startDateIso);
+  const closedRingsCount = milestones.filter((m) => m.closed).length;
   const activeStage = getActiveStage(sessions);
   const activeStageDef = STAGES.find((s) => s.id === activeStage) ?? STAGES[0];
   const dayNumber = getDayNumber(settings.startDateIso);
@@ -67,11 +72,11 @@ export function TodayPage({
   const completedTodayCount = actionableBlocks.filter((b) => b.completed).length;
   const nextAction =
     actionableBlocks.find((b) => !b.completed) ?? actionableBlocks[0];
-  const masteredCount = Object.values(srsMap).filter((s) => s.mastered).length;
+  const masteredCount = DRILL_ORDER.filter((id) => srsMap[id]?.mastered).length;
 
   return (
     <div className="space-y-8">
-      {/* Hero: Signature ChessRing + Stage Summary */}
+      {/* Hero: Signature ChessRing + Active Ring Summary */}
       <section className="flex flex-col sm:flex-row items-center sm:items-start gap-5 sm:gap-8 pb-6 border-b border-[var(--border-subtle)]">
         <RingVisual
           stageProgress={stageProgress}
@@ -83,7 +88,7 @@ export function TodayPage({
         <div className="flex-1 text-center sm:text-left space-y-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink-primary)] m-0">
-              Stage {activeStage}: {activeStageDef.title}
+              {activeStageDef.title}
             </h1>
             <p className="text-sm text-[var(--ink-secondary)] mt-1.5 max-w-xl m-0 leading-relaxed">
               {activeStageDef.goal}
@@ -92,9 +97,13 @@ export function TodayPage({
 
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-5 pt-1 text-sm">
             <div>
+              <span className="text-[var(--ink-muted)]">Rings closed: </span>
+              <strong className="text-[var(--ink-primary)]">{closedRingsCount} / 6</strong>
+            </div>
+            <div>
               <span className="text-[var(--ink-muted)]">Mastered: </span>
               <strong className="text-[var(--ink-primary)]">
-                {masteredCount} / {DRILL_ORDER.length} drills
+                {masteredCount} / {DRILL_ORDER.length}
               </strong>
             </div>
             <div>
@@ -112,12 +121,8 @@ export function TodayPage({
             <div>
               <span className="text-[var(--ink-muted)]">Today: </span>
               <strong className="text-[var(--ink-primary)]">
-                {todaySessions.length} {todaySessions.length === 1 ? 'run' : 'runs'} ({minutesToday}m)
+                {todaySessions.length} {todaySessions.length === 1 ? 'run' : 'runs'} ({minutesToday}m) · {streakDays}d streak
               </strong>
-            </div>
-            <div>
-              <span className="text-[var(--ink-muted)]">Streak: </span>
-              <strong className="text-[var(--ink-primary)]">{streakDays}d</strong>
             </div>
           </div>
 
@@ -125,18 +130,18 @@ export function TodayPage({
             {nextAction && (
               <button
                 type="button"
-                onClick={() => onStartDrill(nextAction.drillId)}
+                onClick={() => onStartDrill(nextAction.drillId, nextAction.targetTier)}
                 className="px-5 py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 {nextAction.kind === 'review' && !nextAction.completed
                   ? `Review: ${DRILLS[nextAction.drillId].shortTitle}`
-                  : `Train: ${DRILLS[nextAction.drillId].shortTitle}`}
+                  : `Continue: ${DRILLS[nextAction.drillId].shortTitle}`}
               </button>
             )}
             <button
               type="button"
-              onClick={() => onStartDrill('square-colors')}
+              onClick={() => onStartDrill('square-colors', 2)}
               className="px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-sm font-medium text-[var(--ink-primary)] inline-flex items-center gap-2 cursor-pointer"
             >
               <Headphones className="w-4 h-4 text-[var(--accent-ring)]" />
@@ -176,7 +181,7 @@ export function TodayPage({
         </section>
       )}
 
-      {/* Progressive + Spaced Repetition Daily Ring */}
+      {/* Progressive 3-Tier + Spaced Repetition Daily Ring */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <div>
@@ -184,7 +189,7 @@ export function TodayPage({
               Today’s progressive ring
             </h2>
             <p className="text-xs text-[var(--ink-secondary)] mt-0.5 m-0">
-              Only shows drills you are ready for plus spaced-repetition reviews due today ({completedTodayCount}/{actionableBlocks.length} done today).
+              Due spaced reviews plus your exact next earned tier ({completedTodayCount}/{actionableBlocks.length} done today).
             </p>
           </div>
           <button
@@ -192,7 +197,7 @@ export function TodayPage({
             onClick={onGoStages}
             className="text-xs font-medium text-[var(--accent-ring)] hover:underline cursor-pointer bg-transparent border-0 p-0 shrink-0"
           >
-            All 6 stages
+            View all 6 rings
           </button>
         </div>
 
@@ -217,6 +222,8 @@ export function TodayPage({
                       <Lock className="w-5 h-5 text-[var(--ink-muted)]" />
                     ) : block.completed ? (
                       <CheckCircle2 className="w-5 h-5 text-[var(--accent-ring)]" />
+                    ) : drill.isCapstone ? (
+                      <Award className="w-5 h-5 text-[var(--accent-amber)]" />
                     ) : isDueReview ? (
                       <RefreshCw className="w-5 h-5 text-[var(--accent-amber)]" />
                     ) : (
@@ -225,6 +232,9 @@ export function TodayPage({
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-notation text-xs text-[var(--ink-muted)]">
+                        {drill.stepCode}
+                      </span>
                       <span className="text-sm font-semibold text-[var(--ink-primary)]">
                         {drill.title}
                       </span>
@@ -245,11 +255,29 @@ export function TodayPage({
                     <p className="text-xs text-[var(--ink-secondary)] mt-1 m-0 leading-relaxed">
                       {block.reason}
                     </p>
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                    <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-[var(--ink-muted)]">
+                      {!drill.singleRung && (
+                        <span className="inline-flex items-center gap-1">
+                          {([1, 2, 3] as TierLevel[]).map((t) => (
+                            <span
+                              key={t}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                block.srs.tiersCompleted[t]
+                                  ? 'bg-[var(--accent-ring)] text-white'
+                                  : !isLocked && block.targetTier === t
+                                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border border-[#B9DFC9]'
+                                    : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              T{t}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       <span>~{drill.estimatedMinutes} min</span>
                       {drill.supportsAudioOnly && (
                         <span className="inline-flex items-center gap-1">
-                          <Headphones className="w-3 h-3" /> Audio-ready
+                          <Headphones className="w-3 h-3" /> Audio
                         </span>
                       )}
                       {drill.supportsVoice && (
@@ -268,7 +296,7 @@ export function TodayPage({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => onStartDrill(block.drillId)}
+                    onClick={() => onStartDrill(block.drillId, block.targetTier)}
                     className={`shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
                       block.completed
                         ? 'border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]'
@@ -277,7 +305,13 @@ export function TodayPage({
                           : 'bg-[var(--accent-ring)] text-white hover:bg-[var(--accent-ring-hover)]'
                     }`}
                   >
-                    {block.completed ? 'Practice again' : isDueReview ? 'Review' : 'Begin'}
+                    {block.completed
+                      ? 'Practice'
+                      : isDueReview
+                        ? 'Review'
+                        : drill.singleRung
+                          ? 'Begin'
+                          : `Play T${block.targetTier}`}
                   </button>
                 )}
               </div>
@@ -298,7 +332,7 @@ export function TodayPage({
               <button
                 key={st.drillId}
                 type="button"
-                onClick={() => onStartDrill(st.drillId)}
+                onClick={() => onStartDrill(st.drillId, 3)}
                 className="px-3 py-2 rounded-xl bg-[var(--surface-panel)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-left cursor-pointer"
               >
                 <div className="text-xs font-semibold text-[var(--ink-primary)]">
@@ -313,46 +347,51 @@ export function TodayPage({
         </section>
       )}
 
-      {/* Compact 6-stage progression map */}
+      {/* Compact 6-Ring Progression Map */}
       <section className="space-y-3">
         <h2 className="text-base font-bold text-[var(--ink-primary)] m-0">
-          90-day progression map
+          The 6 Rings to blindfold play
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {STAGES.map((st, idx) => {
             const pct = Math.round(stageProgress[idx] * 100);
             const isCurrent = st.id === activeStage;
-            const stageUnlocked = st.drillIds.some((id) => srsMap[id].unlocked);
-            const firstUnlockedInStage = st.drillIds.find(
-              (id) => srsMap[id].unlocked && !srsMap[id].mastered,
-            ) ?? st.drillIds.find((id) => srsMap[id].unlocked);
+            const milestone = milestones[idx];
+            const ringUnlocked = st.drillIds.some((id) => srsMap[id]?.unlocked);
+            const nextInRing =
+              st.drillIds.find((id) => srsMap[id]?.unlocked && !srsMap[id]?.mastered) ??
+              st.drillIds.find((id) => srsMap[id]?.unlocked);
 
             return (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => {
-                  if (firstUnlockedInStage) onStartDrill(firstUnlockedInStage);
+                  if (nextInRing) onStartDrill(nextInRing, srsMap[nextInRing].recommendedTier);
                   else onGoStages();
                 }}
                 className={`text-left p-3.5 rounded-xl border cursor-pointer transition-colors ${
-                  isCurrent
-                    ? 'bg-[var(--accent-ring-soft)] border-[var(--accent-ring)]'
-                    : stageUnlocked
-                      ? 'bg-[var(--surface-panel)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
-                      : 'bg-[var(--surface-canvas)] border-[var(--border-subtle)] opacity-75 hover:opacity-100'
+                  milestone?.closed
+                    ? 'bg-[var(--accent-ring-soft)]/70 border-[#9CCDB4]'
+                    : isCurrent
+                      ? 'bg-[var(--accent-ring-soft)] border-[var(--accent-ring)]'
+                      : ringUnlocked
+                        ? 'bg-[var(--surface-panel)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                        : 'bg-[var(--surface-canvas)] border-[var(--border-subtle)] opacity-75 hover:opacity-100'
                 }`}
               >
                 <div className="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-                  <span>Stage {st.id}</span>
-                  {stageUnlocked ? (
+                  <span>Ring {st.id}</span>
+                  {milestone?.closed ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-ring)]" />
+                  ) : ringUnlocked ? (
                     <span className="font-semibold text-[var(--ink-primary)]">{pct}%</span>
                   ) : (
                     <Lock className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
                   )}
                 </div>
                 <div className="text-xs font-semibold text-[var(--ink-primary)] mt-1 leading-snug">
-                  {st.title}
+                  {st.ringName}
                 </div>
                 <div className="h-1.5 rounded-full bg-[var(--surface-subtle)] mt-2.5 overflow-hidden">
                   <div

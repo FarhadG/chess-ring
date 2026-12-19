@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import type { SessionRecord, SquareStat, UserSettings } from '../types/chess';
+import type {
+  DrillSrsState,
+  SessionRecord,
+  SquareStat,
+  TierLevel,
+  UserSettings,
+} from '../types/chess';
 import { getSquareVisualAnchor } from '../engine/chessHelpers';
 import {
   generateBinaryGeometryQuestion,
@@ -12,12 +18,15 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
+import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
 interface BinaryGeometryDrillProps {
   drillId: 'square-colors' | 'same-color' | 'same-diagonal' | 'two-knights';
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
+  srs?: DrillSrsState;
+  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
@@ -30,18 +39,29 @@ export function BinaryGeometryDrill({
   drillId,
   settings,
   squareStats,
+  srs,
+  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
 }: BinaryGeometryDrillProps) {
   const def = DRILLS[drillId];
-  const isColorMode = drillId === 'square-colors';
+  const hasTierIntro = drillId === 'square-colors';
+  const [tier, setTier] = useState<TierLevel>(
+    initialTier ?? srs?.recommendedTier ?? 1,
+  );
+  const [started, setStarted] = useState(!hasTierIntro);
+  const activePromptType: BinaryGeometryQuestion['promptType'] =
+    drillId === 'square-colors' && tier === 3 ? 'same-color' : drillId;
+  const isColorMode = activePromptType === 'square-colors';
 
   const [eyesClosed, setEyesClosed] = useState(false);
-  const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(isColorMode);
+  const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(
+    drillId === 'square-colors' ? (initialTier ?? srs?.recommendedTier ?? 1) === 1 : false,
+  );
   const [question, setQuestion] = useState<BinaryGeometryQuestion>(() =>
-    generateBinaryGeometryQuestion(drillId, squareStats),
+    generateBinaryGeometryQuestion(activePromptType, squareStats),
   );
   const [index, setIndex] = useState(0);
   const [correct, setCorrect] = useState(0);
@@ -72,10 +92,31 @@ export function BinaryGeometryDrill({
   );
 
   useEffect(() => {
-    void soundEngine.preload().then(() => speakPrompt(question));
+    if (!hasTierIntro) {
+      void soundEngine.preload().then(() => speakPrompt(question));
+    }
     return () => soundEngine.stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const startTierSession = () => {
+    void soundEngine.preload();
+    const pType: BinaryGeometryQuestion['promptType'] =
+      drillId === 'square-colors' && tier === 3 ? 'same-color' : drillId;
+    setAlwaysRevealBoard(drillId === 'square-colors' && tier === 1);
+    setSummary(null);
+    setIndex(0);
+    setCorrect(0);
+    setTotalMs(0);
+    setMistakes([]);
+    setFeedback(null);
+    startedAtRef.current = Date.now();
+    promptAtRef.current = Date.now();
+    const q = generateBinaryGeometryQuestion(pType, statsRef.current);
+    setQuestion(q);
+    setStarted(true);
+    speakPrompt(q);
+  };
 
   const advance = useCallback(
     (prevCorrect: number, prevMs: number, prevIdx: number, prevMistakes: string[]) => {
@@ -84,6 +125,7 @@ export function BinaryGeometryDrill({
           id: crypto.randomUUID(),
           drillId,
           stage: def.stage,
+          tier: hasTierIntro ? tier : 3,
           startedAt: startedAtRef.current,
           completedAt: Date.now(),
           durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -98,13 +140,13 @@ export function BinaryGeometryDrill({
         return;
       }
 
-      const nextQ = generateBinaryGeometryQuestion(drillId, statsRef.current);
+      const nextQ = generateBinaryGeometryQuestion(activePromptType, statsRef.current);
       setQuestion(nextQ);
       setFeedback(null);
       promptAtRef.current = Date.now();
       speakPrompt(nextQ);
     },
-    [def.stage, drillId, onComplete, speakPrompt],
+    [activePromptType, def.stage, drillId, hasTierIntro, onComplete, speakPrompt, tier],
   );
 
   const submitAnswer = useCallback(
@@ -209,13 +251,52 @@ export function BinaryGeometryDrill({
   const rightLabel = isColorMode ? 'Light' : 'Yes';
 
   const promptLead =
-    drillId === 'square-colors'
+    activePromptType === 'square-colors'
       ? 'What color is this square?'
-      : drillId === 'same-color'
+      : activePromptType === 'same-color'
         ? 'Are these two squares the same color?'
-        : drillId === 'same-diagonal'
+        : activePromptType === 'same-diagonal'
           ? 'Can a bishop connect these in one move?'
           : 'Can a knight reach the second square in 2 moves?';
+
+  if (!started && hasTierIntro) {
+    return (
+      <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
+        <DrillHeader
+          title={def.title}
+          subtitle="Ring 1 · Step 1.3"
+          onBack={onBack}
+          audioEnabled={settings.audioEnabled}
+          onToggleAudio={onToggleAudio}
+        />
+        <div className="max-w-xl mx-auto w-full px-4 py-6">
+          <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
+            <div>
+              <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
+                Recall square colors with no board
+              </h2>
+              <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
+                Move from single-square reveals to pure eyes-closed recall, then hold two squares at once to compare their colors.
+              </p>
+            </div>
+            <TierSelector
+              drillId="square-colors"
+              selectedTier={tier}
+              srs={srs}
+              onSelectTier={setTier}
+            />
+            <button
+              type="button"
+              onClick={startTierSession}
+              className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
+            >
+              Start Tier {tier} ({TOTAL} prompts)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (summary) {
     return (

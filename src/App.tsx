@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   ActiveGameSnapshot,
   DrillId,
   NavTab,
   SessionRecord,
   SquareStat,
+  TierLevel,
   UserSettings,
 } from './types/chess';
 import {
@@ -19,7 +20,12 @@ import {
   saveSession,
   saveSettings,
 } from './storage/db';
-import { computeStreakDays, getActiveStage, getDayNumber } from './data/curriculum';
+import {
+  computeAllDrillSrs,
+  computeStreakDays,
+  getActiveStage,
+  getDayNumber,
+} from './data/curriculum';
 import { Layout } from './components/Layout';
 import { TodayPage } from './pages/TodayPage';
 import { StagesPage } from './pages/StagesPage';
@@ -28,17 +34,22 @@ import { LogPage } from './pages/LogPage';
 import { CoordinatesDrill } from './drills/CoordinatesDrill';
 import { ColorMapDrill } from './drills/ColorMapDrill';
 import { BinaryGeometryDrill } from './drills/BinaryGeometryDrill';
+import { DiagonalSightDrill } from './drills/DiagonalSightDrill';
 import { SisterSquareDrill } from './drills/SisterSquareDrill';
+import { PieceFootprintsDrill } from './drills/PieceFootprintsDrill';
 import { PieceWalkDrill } from './drills/PieceWalkDrill';
 import { PathfinderDrill } from './drills/PathfinderDrill';
 import { CollidingPiecesDrill } from './drills/CollidingPiecesDrill';
+import { SnapshotMemoryDrill } from './drills/SnapshotMemoryDrill';
 import { BlindTacticsDrill } from './drills/BlindTacticsDrill';
 import { MiniatureFollower } from './drills/MiniatureFollower';
 import { BlindfoldPlayView } from './drills/BlindfoldPlayView';
+import { RingCapstoneDrill } from './drills/RingCapstoneDrill';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [activeDrill, setActiveDrill] = useState<DrillId | null>(null);
+  const [activeTier, setActiveTier] = useState<TierLevel | undefined>(undefined);
   const [resumeSnapshot, setResumeSnapshot] = useState<ActiveGameSnapshot | null>(null);
   const [savedActiveGame, setSavedActiveGame] = useState<ActiveGameSnapshot | null>(() =>
     loadActiveGame(),
@@ -46,6 +57,8 @@ export function App() {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [squareStats, setSquareStats] = useState<Record<string, SquareStat>>({});
+
+  const srsMap = useMemo(() => computeAllDrillSrs(sessions), [sessions]);
 
   const refreshData = useCallback(async () => {
     const [st, sess, sq] = await Promise.all([
@@ -89,8 +102,9 @@ export function App() {
     void saveSession(record);
   }, []);
 
-  const handleStartDrill = useCallback((drillId: DrillId) => {
+  const handleStartDrill = useCallback((drillId: DrillId, tier?: TierLevel) => {
     setResumeSnapshot(null);
+    setActiveTier(tier);
     setActiveDrill(drillId);
   }, []);
 
@@ -98,6 +112,7 @@ export function App() {
     const snap = loadActiveGame();
     if (!snap) return;
     setResumeSnapshot(snap);
+    setActiveTier(snap.tier);
     setActiveDrill(snap.mode);
   }, []);
 
@@ -107,19 +122,22 @@ export function App() {
     setResumeSnapshot(null);
   }, []);
 
-  // Full-viewport drill view (hides bottom nav & sidebar for focus)
   if (activeDrill) {
     const back = () => {
       setActiveDrill(null);
+      setActiveTier(undefined);
       setResumeSnapshot(null);
       setSavedActiveGame(loadActiveGame());
     };
+    const srs = srsMap[activeDrill];
 
     if (activeDrill === 'coordinates') {
       return (
         <CoordinatesDrill
           settings={settings}
           squareStats={squareStats}
+          srs={srs}
+          initialTier={activeTier}
           onRecordSquare={handleRecordSquare}
           onComplete={handleCompleteSession}
           onBack={back}
@@ -133,6 +151,23 @@ export function App() {
         <ColorMapDrill
           settings={settings}
           squareStats={squareStats}
+          srs={srs}
+          initialTier={activeTier}
+          onRecordSquare={handleRecordSquare}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+        />
+      );
+    }
+
+    if (activeDrill === 'same-diagonal') {
+      return (
+        <DiagonalSightDrill
+          settings={settings}
+          squareStats={squareStats}
+          srs={srs}
+          initialTier={activeTier}
           onRecordSquare={handleRecordSquare}
           onComplete={handleCompleteSession}
           onBack={back}
@@ -144,7 +179,6 @@ export function App() {
     if (
       activeDrill === 'square-colors' ||
       activeDrill === 'same-color' ||
-      activeDrill === 'same-diagonal' ||
       activeDrill === 'two-knights'
     ) {
       return (
@@ -152,6 +186,8 @@ export function App() {
           drillId={activeDrill}
           settings={settings}
           squareStats={squareStats}
+          srs={srs}
+          initialTier={activeTier}
           onRecordSquare={handleRecordSquare}
           onComplete={handleCompleteSession}
           onBack={back}
@@ -173,10 +209,25 @@ export function App() {
       );
     }
 
+    if (activeDrill === 'piece-footprints') {
+      return (
+        <PieceFootprintsDrill
+          settings={settings}
+          srs={srs}
+          initialTier={activeTier}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+        />
+      );
+    }
+
     if (activeDrill === 'piece-walk') {
       return (
         <PieceWalkDrill
           settings={settings}
+          srs={srs}
+          initialTier={activeTier}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -189,6 +240,8 @@ export function App() {
         <PathfinderDrill
           mode={activeDrill}
           settings={settings}
+          srs={srs}
+          initialTier={activeTier}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -207,11 +260,12 @@ export function App() {
       );
     }
 
-    if (activeDrill === 'memory-tactics' || activeDrill === 'stepback-tactics') {
+    if (activeDrill === 'snapshot-memory') {
       return (
-        <BlindTacticsDrill
-          kind={activeDrill === 'memory-tactics' ? 'memory' : 'stepback'}
+        <SnapshotMemoryDrill
           settings={settings}
+          srs={srs}
+          initialTier={activeTier}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -219,10 +273,54 @@ export function App() {
       );
     }
 
-    if (activeDrill === 'master-miniatures') {
+    if (
+      activeDrill === 'memory-tactics' ||
+      activeDrill === 'stepback-tactics' ||
+      activeDrill === 'deep-stepback'
+    ) {
+      return (
+        <BlindTacticsDrill
+          drillId={activeDrill}
+          settings={settings}
+          srs={srs}
+          initialTier={activeTier}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+        />
+      );
+    }
+
+    if (
+      activeDrill === 'short-miniatures' ||
+      activeDrill === 'master-miniatures' ||
+      activeDrill === 'audio-miniatures' ||
+      activeDrill === 'ring-5-capstone'
+    ) {
       return (
         <MiniatureFollower
+          drillId={activeDrill}
           settings={settings}
+          srs={srs}
+          initialTier={activeTier}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+        />
+      );
+    }
+
+    if (
+      activeDrill === 'ring-1-capstone' ||
+      activeDrill === 'ring-2-capstone' ||
+      activeDrill === 'ring-4-capstone'
+    ) {
+      return (
+        <RingCapstoneDrill
+          capstoneId={activeDrill}
+          settings={settings}
+          squareStats={squareStats}
+          onRecordSquare={handleRecordSquare}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -232,13 +330,20 @@ export function App() {
 
     if (
       activeDrill === 'mini-game' ||
+      activeDrill === 'opening-sprint' ||
       activeDrill === 'token-game' ||
+      activeDrill === 'ring-3-capstone' ||
+      activeDrill === 'blindfold-rung-1' ||
+      activeDrill === 'blindfold-rung-2' ||
+      activeDrill === 'blindfold-rung-3' ||
       activeDrill === 'blindfold-game'
     ) {
       return (
         <BlindfoldPlayView
           mode={activeDrill}
           settings={settings}
+          srs={srs}
+          initialTier={activeTier}
           resumeSnapshot={resumeSnapshot}
           onComplete={handleCompleteSession}
           onBack={back}

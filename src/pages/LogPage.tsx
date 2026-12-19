@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   BookmarkPlus,
   ClipboardPaste,
   Copy,
@@ -22,6 +23,7 @@ import type {
 } from '../types/chess';
 import {
   computeAllDrillSrs,
+  computeRingMilestones,
   computeStreakDays,
   DRILL_ORDER,
   DRILLS,
@@ -83,6 +85,10 @@ export function LogPage({
   const mirrorTs = getMirrorTimestamp();
   const dayNumber = getDayNumber(settings.startDateIso);
   const streak = computeStreakDays(sessions);
+  const ringMilestones = useMemo(
+    () => computeRingMilestones(sessions, settings.startDateIso),
+    [sessions, settings.startDateIso],
+  );
   const srsDeck = useMemo(() => {
     const map = computeAllDrillSrs(sessions);
     return DRILL_ORDER.map((id) => map[id]).filter((st) => st.sessionsCount > 0);
@@ -174,10 +180,11 @@ export function LogPage({
   };
 
   const handleCopyBlogReport = async () => {
-    const stageLines = STAGES.map(
-      (st) =>
-        `| Stage ${st.id}: ${st.title} | ${Math.round(getStageProgress(st.id, sessions) * 100)}% |`,
-    ).join('\n');
+    const stageLines = STAGES.map((st, i) => {
+      const m = ringMilestones[i];
+      const closedNote = m?.closed ? `Closed Day ${m.dayClosed}` : `${Math.round(getStageProgress(st.id, sessions) * 100)}%`;
+      return `| ${st.title} | ${closedNote} |`;
+    }).join('\n');
 
     const md = [
       `# ChessRing 90-Day Blindfold Log (Day ${dayNumber}/90)`,
@@ -424,6 +431,32 @@ export function LogPage({
           </div>
         ))}
       </div>
+
+      {/* Ring Milestones Timeline */}
+      <section className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-5 space-y-3">
+        <div className="flex items-center gap-2 text-base font-bold text-[var(--ink-primary)]">
+          <Award className="w-4 h-4 text-[var(--accent-ring)]" />
+          <span>6-Ring milestones (for your 90-day blog log)</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {ringMilestones.map((m) => (
+            <div
+              key={m.stage}
+              className={`rounded-xl p-3 border text-xs ${
+                m.closed
+                  ? 'bg-[var(--accent-ring-soft)] border-[var(--accent-ring)]'
+                  : 'bg-[var(--surface-canvas)] border-[var(--border-subtle)]'
+              }`}
+            >
+              <div className="font-semibold text-[var(--ink-primary)]">Ring {m.stage}</div>
+              <div className="text-[var(--ink-secondary)] mt-0.5 truncate">{m.ringName}</div>
+              <div className="mt-1.5 font-semibold text-[11px] text-[var(--accent-ring)]">
+                {m.closed ? `Closed Day ${m.dayClosed}` : 'Open'}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* 64-Square Adaptive Latency Heatmap */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

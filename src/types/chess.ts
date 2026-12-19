@@ -1,5 +1,6 @@
 export type Color = 'w' | 'b';
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export type TierLevel = 1 | 2 | 3;
 
 export type VisibilityMode =
   | 'normal'
@@ -11,31 +12,53 @@ export type VisibilityMode =
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DrillId =
+  // Ring 1: The Board
   | 'coordinates'
   | 'color-map'
   | 'square-colors'
-  | 'same-color'
   | 'same-diagonal'
-  | 'sister-squares'
-  | 'two-knights'
+  | 'ring-1-capstone'
+  // Ring 2: Piece Vision
+  | 'piece-footprints'
   | 'piece-walk'
   | 'shortest-path'
-  | 'colliding-pieces'
   | 'safe-navigation'
+  | 'ring-2-capstone'
+  // Ring 3: Holding Positions
+  | 'snapshot-memory'
   | 'mini-game'
+  | 'opening-sprint'
   | 'token-game'
+  | 'ring-3-capstone'
+  // Ring 4: Blindfold Calculation
   | 'memory-tactics'
   | 'stepback-tactics'
+  | 'deep-stepback'
+  | 'ring-4-capstone'
+  // Ring 5: Game Flow
+  | 'short-miniatures'
   | 'master-miniatures'
-  | 'blindfold-game';
+  | 'audio-miniatures'
+  | 'ring-5-capstone'
+  // Ring 6: Full Blindfold Play
+  | 'blindfold-rung-1'
+  | 'blindfold-rung-2'
+  | 'blindfold-rung-3'
+  | 'blindfold-game'
+  // Optional / legacy drills kept backward-compatible
+  | 'same-color'
+  | 'sister-squares'
+  | 'two-knights'
+  | 'colliding-pieces';
 
 export type NavTab = 'today' | 'stages' | 'play' | 'log';
 
 export interface MasteryCriteria {
   minAccuracy: number; // 0..1
-  unlockAccuracy?: number; // 0..1 solid grasp threshold to unlock next drill
+  unlockAccuracy?: number; // 0..1 threshold for Tier 1/2 completion
   maxAvgMs?: number;
   minStreakOrDepth?: number;
+  maxPeeks?: number;
   minSessions?: number;
   description: string;
 }
@@ -43,15 +66,31 @@ export interface MasteryCriteria {
 export interface DrillDefinition {
   id: DrillId;
   stage: StageId;
+  stepCode: string; // e.g. '1.1', '1.C', '6.4'
   order: number;
+  isCapstone?: boolean;
+  /** Single-rung milestones (Capstones & Ring 6 graduation rungs) don't need 3 separate tiers. */
+  singleRung?: boolean;
   prerequisites: DrillId[];
   title: string;
   shortTitle: string;
   summary: string;
+  whyItMatters: string;
+  tierLabels: [string, string, string];
   supportsAudioOnly: boolean;
   supportsVoice: boolean;
   estimatedMinutes: number;
   mastery: MasteryCriteria;
+}
+
+export interface StageDefinition {
+  id: StageId;
+  ringName: string; // e.g. 'The Board'
+  title: string;
+  weeksLabel: string;
+  goal: string;
+  capstoneId?: DrillId;
+  drillIds: DrillId[];
 }
 
 export type SrsStatus = 'locked' | 'available' | 'learning' | 'review-due' | 'scheduled';
@@ -60,9 +99,12 @@ export interface DrillSrsState {
   drillId: DrillId;
   status: SrsStatus;
   unlocked: boolean;
-  /** True once user passed the unlock threshold (enables downstream drills). */
+  tiersCompleted: { 1: boolean; 2: boolean; 3: boolean };
+  highestTierCompleted: 0 | 1 | 2 | 3;
+  recommendedTier: TierLevel;
+  /** True once user passed Tier 2 (or passed a single-rung milestone), unlocking downstream steps. */
   passedUnlockGate: boolean;
-  /** True once user hit full mastery benchmark at least once and hasn't lapsed to Box 0. */
+  /** True once user passed Tier 3 mastery (or single-rung milestone) and entered SRS. */
   mastered: boolean;
   /** SRS Box: 0 = learning, 1 = 1d, 2 = 3d, 3 = 7d, 4 = 14d, 5 = 30d. */
   box: number;
@@ -78,12 +120,12 @@ export interface DrillSrsState {
   missingPrerequisites: DrillId[];
 }
 
-export interface StageDefinition {
-  id: StageId;
-  title: string;
-  weeksLabel: string;
-  goal: string;
-  drillIds: DrillId[];
+export interface RingMilestone {
+  stage: StageId;
+  ringName: string;
+  closed: boolean;
+  closedAt: number | null;
+  dayClosed: number | null;
 }
 
 export interface SquareStat {
@@ -98,6 +140,7 @@ export interface SessionRecord {
   id: string;
   drillId: DrillId;
   stage: StageId;
+  tier?: TierLevel;
   startedAt: number;
   completedAt: number;
   durationSec: number;
@@ -108,6 +151,8 @@ export interface SessionRecord {
   maxBlindPlies?: number;
   peeksUsed?: number;
   illegalAttempts?: number;
+  firstPeekMove?: number;
+  firstIllegalMove?: number;
   botElo?: number;
   visibilityMode?: VisibilityMode;
   result?: 'win' | 'loss' | 'draw' | 'completed';
@@ -133,6 +178,7 @@ export interface DailyRingBlock {
   reason: string;
   drillId: DrillId;
   stage: StageId;
+  targetTier: TierLevel;
   completed: boolean;
   srs: DrillSrsState;
 }
@@ -154,8 +200,18 @@ export interface ProgressCheckpoint {
 }
 
 export interface ActiveGameSnapshot {
-  mode: 'mini-game' | 'token-game' | 'blindfold-game';
+  mode:
+    | 'mini-game'
+    | 'opening-sprint'
+    | 'token-game'
+    | 'ring-3-capstone'
+    | 'blindfold-rung-1'
+    | 'blindfold-rung-2'
+    | 'blindfold-rung-3'
+    | 'blindfold-game';
+  tier?: TierLevel;
   setupId?: string;
+  targetMoves?: number;
   fen: string;
   pgn: string;
   history: string[];
@@ -168,6 +224,8 @@ export interface ActiveGameSnapshot {
   autoRevealEvery: number;
   peeksUsed: number;
   illegalAttempts: number;
+  firstPeekMove?: number;
+  firstIllegalMove?: number;
   blindStreak: number;
   maxBlindStreak: number;
   mistakeNotes: string[];

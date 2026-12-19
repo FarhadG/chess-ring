@@ -12,7 +12,7 @@ interface LayoutProps {
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Compass }> = [
   { id: 'today', label: 'Today', icon: Compass },
-  { id: 'stages', label: 'Stages', icon: Layers },
+  { id: 'stages', label: '6 Rings', icon: Layers },
   { id: 'play', label: 'Play', icon: Swords },
   { id: 'log', label: '90-Day Log', icon: BarChart3 },
 ];
@@ -70,8 +70,8 @@ export function Layout({
             <span className="font-medium text-[var(--ink-primary)]">Day {dayNumber} / 90</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--ink-muted)]">Current stage</span>
-            <span className="font-medium text-[var(--ink-primary)]">Stage {activeStage} of 6</span>
+            <span className="text-[var(--ink-muted)]">Current ring</span>
+            <span className="font-medium text-[var(--ink-primary)]">Ring {activeStage} of 6</span>
           </div>
           <div className="flex justify-between">
             <span className="text-[var(--ink-muted)]">Streak</span>

@@ -12,12 +12,14 @@ import {
 import type {
   ActiveGameSnapshot,
   Color,
-  DrillId,
+  DrillSrsState,
   PieceType,
   SessionRecord,
+  TierLevel,
   UserSettings,
   VisibilityMode,
 } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { MINI_GAME_SETUPS, type MiniGameSetup } from '../data/endgames';
 import { clearActiveGame, saveActiveGame } from '../storage/db';
 import { stockfishEngine } from '../engine/stockfishEngine';
@@ -32,11 +34,16 @@ import { ChessBoard, type BoardPiece } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
+import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
+export type PlayDrillMode = ActiveGameSnapshot['mode'];
+
 interface BlindfoldPlayViewProps {
-  mode: 'mini-game' | 'token-game' | 'blindfold-game';
+  mode: PlayDrillMode;
   settings: UserSettings;
+  srs?: DrillSrsState;
+  initialTier?: TierLevel;
   resumeSnapshot?: ActiveGameSnapshot | null;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
@@ -51,46 +58,96 @@ const VIS_LABELS: Record<VisibilityMode, string> = {
   blank: 'Blank board',
 };
 
+function getPresetConfig(
+  mode: PlayDrillMode,
+  tier: TierLevel,
+  defaultElo: number,
+): {
+  vis: VisibilityMode;
+  elo: number;
+  peeks: number;
+  autoReveal: number;
+  targetMoves: number; // 0 = full game
+  setupId: string;
+} {
+  if (mode === 'mini-game') {
+    if (tier === 1) return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+    if (tier === 2) return { vis: 'neutral-tokens', elo: 750, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'rook-endgame-6' };
+    return { vis: 'blank', elo: 800, peeks: 2, autoReveal: 0, targetMoves: 0, setupId: 'minor-skirmish-8' };
+  }
+  if (mode === 'opening-sprint') {
+    if (tier === 1) return { vis: 'colored-tokens', elo: 550, peeks: 3, autoReveal: 0, targetMoves: 6, setupId: 'kr-vs-k' };
+    if (tier === 2) return { vis: 'fade-out', elo: 600, peeks: 2, autoReveal: 0, targetMoves: 8, setupId: 'kr-vs-k' };
+    return { vis: 'blank', elo: 650, peeks: 0, autoReveal: 0, targetMoves: 10, setupId: 'kr-vs-k' };
+  }
+  if (mode === 'token-game') {
+    if (tier === 1) return { vis: 'colored-tokens', elo: 650, peeks: 5, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+    if (tier === 2) return { vis: 'neutral-tokens', elo: 700, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+    return { vis: 'fade-out', elo: 750, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+  }
+  if (mode === 'ring-3-capstone') {
+    return { vis: 'blank', elo: 750, peeks: 1, autoReveal: 0, targetMoves: 0, setupId: 'minor-skirmish-8' };
+  }
+  if (mode === 'blindfold-rung-1') {
+    return { vis: 'blank', elo: 500, peeks: 5, autoReveal: 4, targetMoves: 0, setupId: 'kr-vs-k' };
+  }
+  if (mode === 'blindfold-rung-2') {
+    return { vis: 'blank', elo: 600, peeks: 3, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+  }
+  if (mode === 'blindfold-rung-3') {
+    return { vis: 'blank', elo: 700, peeks: 1, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+  }
+  // blindfold-game (Rung 4: Pure Blindfold)
+  return { vis: 'blank', elo: Math.max(700, defaultElo), peeks: 0, autoReveal: 0, targetMoves: 0, setupId: 'kr-vs-k' };
+}
+
 export function BlindfoldPlayView({
   mode,
   settings,
+  srs,
+  initialTier,
   resumeSnapshot = null,
   onComplete,
   onBack,
   onToggleAudio,
 }: BlindfoldPlayViewProps) {
-  const defaultVis: VisibilityMode =
-    mode === 'mini-game'
-      ? 'colored-tokens'
-      : mode === 'token-game'
-        ? 'neutral-tokens'
-        : 'blank';
+  const def = DRILLS[mode];
+  const hasTiers = !def.singleRung;
+  const defaultTier: TierLevel = def.singleRung
+    ? 3
+    : (initialTier ?? srs?.recommendedTier ?? 1);
 
   const resuming = Boolean(resumeSnapshot && resumeSnapshot.mode === mode);
-  const initialSetup =
-    (resuming && resumeSnapshot?.setupId
-      ? MINI_GAME_SETUPS.find((s) => s.id === resumeSnapshot.setupId)
-      : null) ?? MINI_GAME_SETUPS[0];
+  const preset = getPresetConfig(mode, defaultTier, settings.preferredBotElo);
 
-  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(initialSetup);
+  const [tier, setTier] = useState<TierLevel>(
+    resuming && resumeSnapshot?.tier ? resumeSnapshot.tier : defaultTier,
+  );
+  const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(
+    () =>
+      MINI_GAME_SETUPS.find(
+        (s) => s.id === (resuming && resumeSnapshot?.setupId ? resumeSnapshot.setupId : preset.setupId),
+      ) ?? MINI_GAME_SETUPS[0],
+  );
   const [visibility, setVisibility] = useState<VisibilityMode>(
-    resuming && resumeSnapshot ? resumeSnapshot.visibility : defaultVis,
+    resuming && resumeSnapshot ? resumeSnapshot.visibility : preset.vis,
   );
   const [playerColor, setPlayerColor] = useState<Color>(
     resuming && resumeSnapshot ? resumeSnapshot.playerColor : 'w',
   );
   const [botElo, setBotElo] = useState<number>(
-    resuming && resumeSnapshot ? resumeSnapshot.botElo : settings.preferredBotElo,
+    resuming && resumeSnapshot ? resumeSnapshot.botElo : preset.elo,
   );
   const [peekBudget, setPeekBudget] = useState<number>(
-    resuming && resumeSnapshot
-      ? resumeSnapshot.peekBudget
-      : mode === 'blindfold-game'
-        ? 3
-        : 5,
+    resuming && resumeSnapshot ? resumeSnapshot.peekBudget : preset.peeks,
   );
   const [autoRevealEvery, setAutoRevealEvery] = useState<number>(
-    resuming && resumeSnapshot ? resumeSnapshot.autoRevealEvery : 0,
+    resuming && resumeSnapshot ? resumeSnapshot.autoRevealEvery : preset.autoReveal,
+  );
+  const [targetMoves, setTargetMoves] = useState<number>(
+    resuming && resumeSnapshot?.targetMoves !== undefined
+      ? resumeSnapshot.targetMoves
+      : preset.targetMoves,
   );
 
   const [started, setStarted] = useState(resuming);
@@ -109,13 +166,18 @@ export function BlindfoldPlayView({
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [botThinking, setBotThinking] = useState(false);
 
-  // Peeks, lifelines, telemetry
   const [tempRevealMode, setTempRevealMode] = useState<'none' | 'normal' | 'tokens'>('none');
   const [peeksUsed, setPeeksUsed] = useState(() =>
     resuming && resumeSnapshot ? resumeSnapshot.peeksUsed : 0,
   );
   const [illegalAttempts, setIllegalAttempts] = useState(() =>
     resuming && resumeSnapshot ? resumeSnapshot.illegalAttempts : 0,
+  );
+  const [firstPeekMove, setFirstPeekMove] = useState<number | undefined>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.firstPeekMove : undefined,
+  );
+  const [firstIllegalMove, setFirstIllegalMove] = useState<number | undefined>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.firstIllegalMove : undefined,
   );
   const [blindStreak, setBlindStreak] = useState(() =>
     resuming && resumeSnapshot ? resumeSnapshot.blindStreak : 0,
@@ -140,7 +202,7 @@ export function BlindfoldPlayView({
             c.loadPgn(resumeSnapshot.pgn);
             return c;
           } catch {
-            // fallback to fen
+            // fallback
           }
         }
         c.load(resumeSnapshot.fen);
@@ -154,28 +216,36 @@ export function BlindfoldPlayView({
   const revealTimerRef = useRef<number | null>(null);
   const finishedRef = useRef(false);
 
+  const usesReducedSetup = mode === 'mini-game' || mode === 'ring-3-capstone';
+
+  const handleSelectTier = (t: TierLevel) => {
+    setTier(t);
+    const p = getPresetConfig(mode, t, settings.preferredBotElo);
+    setVisibility(p.vis);
+    setBotElo(p.elo);
+    setPeekBudget(p.peeks);
+    setAutoRevealEvery(p.autoReveal);
+    setTargetMoves(p.targetMoves);
+    const found = MINI_GAME_SETUPS.find((s) => s.id === p.setupId);
+    if (found) setSelectedSetup(found);
+  };
+
   const isPlayerTurn = useMemo(() => {
     const c = new Chess(fen);
     return !c.isGameOver() && c.turn() === playerColor;
   }, [fen, playerColor]);
 
-  const legalSans = useMemo(() => {
-    const c = new Chess(fen);
-    return c.moves();
-  }, [fen]);
+  const legalSans = useMemo(() => new Chess(fen).moves(), [fen]);
 
   const legalTargetsForSelected = useMemo(() => {
     if (!selectedSq || visibility === 'blank') return {};
     const c = new Chess(fen);
     const out: Record<string, 'legal'> = {};
-    for (const m of c.moves({ square: selectedSq, verbose: true })) {
-      out[m.to] = 'legal';
-    }
+    for (const m of c.moves({ square: selectedSq, verbose: true })) out[m.to] = 'legal';
     return out;
   }, [fen, selectedSq, visibility]);
 
   useEffect(() => {
-    // Warm up Stockfish WASM in background
     void stockfishEngine.init();
     return () => {
       if (revealTimerRef.current) window.clearTimeout(revealTimerRef.current);
@@ -183,13 +253,14 @@ export function BlindfoldPlayView({
     };
   }, []);
 
-  // Auto-save active game state after every change so mobile refreshes never lose a game
   useEffect(() => {
     if (!started || summary || finishedRef.current) return;
-    if (history.length === 0 && mode !== 'mini-game') return;
+    if (history.length === 0 && !usesReducedSetup) return;
     saveActiveGame({
       mode,
-      setupId: mode === 'mini-game' ? selectedSetup.id : undefined,
+      tier,
+      setupId: usesReducedSetup ? selectedSetup.id : undefined,
+      targetMoves,
       fen,
       pgn: chessRef.current.pgn(),
       history,
@@ -202,6 +273,8 @@ export function BlindfoldPlayView({
       autoRevealEvery,
       peeksUsed,
       illegalAttempts,
+      firstPeekMove,
+      firstIllegalMove,
       blindStreak,
       maxBlindStreak,
       mistakeNotes,
@@ -213,6 +286,8 @@ export function BlindfoldPlayView({
     blindStreak,
     botElo,
     fen,
+    firstIllegalMove,
+    firstPeekMove,
     history,
     illegalAttempts,
     lastMove,
@@ -226,6 +301,9 @@ export function BlindfoldPlayView({
     selectedSetup.id,
     started,
     summary,
+    targetMoves,
+    tier,
+    usesReducedSetup,
     visibility,
   ]);
 
@@ -243,18 +321,17 @@ export function BlindfoldPlayView({
       finishedRef.current = true;
       clearActiveGame();
 
-      const totalPlayerMoves = Math.max(1, Math.ceil(history.length / 2));
+      const totalPlayerMoves = Math.max(1, Math.ceil(chessRef.current.history().length / 2));
       const cleanRatio = Math.max(
         0,
         (totalPlayerMoves - illegalAttempts) / Math.max(1, totalPlayerMoves + illegalAttempts),
       );
-      const drillId: DrillId = mode;
-      const stage = mode === 'blindfold-game' ? 6 : 3;
 
       const rec: SessionRecord = {
         id: crypto.randomUUID(),
-        drillId,
-        stage,
+        drillId: mode,
+        stage: def.stage,
+        tier: def.singleRung ? 3 : tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -264,9 +341,11 @@ export function BlindfoldPlayView({
         avgResponseMs: Math.round(
           (Date.now() - startedAtRef.current) / Math.max(1, totalPlayerMoves),
         ),
-        maxBlindPlies: maxBlindStreak,
+        maxBlindPlies: Math.max(maxBlindStreak, chessRef.current.history().length),
         peeksUsed,
         illegalAttempts,
+        firstPeekMove,
+        firstIllegalMove,
         botElo,
         visibilityMode: visibility,
         result,
@@ -278,19 +357,27 @@ export function BlindfoldPlayView({
     },
     [
       botElo,
-      history.length,
+      def.singleRung,
+      def.stage,
+      firstIllegalMove,
+      firstPeekMove,
       illegalAttempts,
       maxBlindStreak,
       mistakeNotes,
       mode,
       onComplete,
       peeksUsed,
+      tier,
       visibility,
     ],
   );
 
   const checkGameOver = useCallback(
     (c: Chess): boolean => {
+      if (targetMoves > 0 && c.history().length >= targetMoves * 2) {
+        concludeGame('completed');
+        return true;
+      }
       if (!c.isGameOver()) return false;
       if (c.isCheckmate()) {
         const winner: Color = c.turn() === 'w' ? 'b' : 'w';
@@ -300,7 +387,7 @@ export function BlindfoldPlayView({
       }
       return true;
     },
-    [concludeGame, playerColor],
+    [concludeGame, playerColor, targetMoves],
   );
 
   const triggerBotMove = useCallback(async () => {
@@ -308,8 +395,7 @@ export function BlindfoldPlayView({
     if (c.isGameOver() || c.turn() === playerColor) return;
     setBotThinking(true);
 
-    // Small calm pause so audio doesn't collide with player's move chime
-    await new Promise((r) => setTimeout(r, 620));
+    await new Promise((r) => setTimeout(r, 600));
     const uci = await stockfishEngine.getBestMove(c.fen(), botElo);
     setBotThinking(false);
     if (!uci || finishedRef.current) return;
@@ -345,7 +431,6 @@ export function BlindfoldPlayView({
         );
       }
 
-      // Auto-reveal cadence if enabled
       if (autoRevealEvery > 0 && newPly % (autoRevealEvery * 2) === 0) {
         flashBoard('normal', 3000);
       }
@@ -368,8 +453,7 @@ export function BlindfoldPlayView({
   const startNewGame = () => {
     void soundEngine.preload();
     clearActiveGame();
-    const initialFen =
-      mode === 'mini-game' ? selectedSetup.fen : new Chess().fen();
+    const initialFen = usesReducedSetup ? selectedSetup.fen : new Chess().fen();
     const c = new Chess(initialFen);
     chessRef.current = c;
     finishedRef.current = false;
@@ -382,6 +466,8 @@ export function BlindfoldPlayView({
     setSelectedSq(null);
     setPeeksUsed(0);
     setIllegalAttempts(0);
+    setFirstPeekMove(undefined);
+    setFirstIllegalMove(undefined);
     setBlindStreak(0);
     setMaxBlindStreak(0);
     setAnchorMessage(null);
@@ -417,11 +503,13 @@ export function BlindfoldPlayView({
       if (!mv) {
         if (settings.soundEffectsEnabled) soundEngine.playChime('wrong');
         if (settings.audioEnabled) void soundEngine.playClips(['illegal'], settings.speechRate);
+        const moveNum = Math.floor(c.history().length / 2) + 1;
+        setFirstIllegalMove((prev) => prev ?? moveNum);
         const label =
           typeof moveInput === 'string'
             ? moveInput
             : `${moveInput.from}→${moveInput.to}`;
-        const note = `Move ${Math.floor(c.history().length / 2) + 1}: attempted illegal move ${label}${
+        const note = `Move ${moveNum}: illegal attempt ${label}${
           c.inCheck() ? ' (king is in check)' : ''
         }`;
         setIllegalAttempts((n) => n + 1);
@@ -485,14 +573,11 @@ export function BlindfoldPlayView({
     applyPlayerMove({ from: selectedSq, to: sq, promotion: 'q' });
   };
 
-  // Lifelines (cheaper recovery before burning a full peek)
   const handleVerbalRecap = useCallback(() => {
     const lastSan = history[history.length - 1];
     const summaryObj = buildVerbalAnchor(fen, lastSan);
     setAnchorMessage(summaryObj.spokenText);
-    if (settings.audioEnabled) {
-      soundEngine.speakFreeText(summaryObj.spokenText, settings.speechRate);
-    }
+    if (settings.audioEnabled) soundEngine.speakFreeText(summaryObj.spokenText, settings.speechRate);
   }, [fen, history, settings.audioEnabled, settings.speechRate]);
 
   const handleReplayLastTwo = useCallback(async () => {
@@ -512,11 +597,13 @@ export function BlindfoldPlayView({
 
   const handlePeek = useCallback(
     (kind: 'normal' | 'tokens') => {
-      if (kind === 'normal' && peekBudget > 0 && peeksUsed >= peekBudget) {
+      if (kind === 'normal' && peekBudget !== 99 && peeksUsed >= peekBudget) {
         setErrorMessage('Peek budget exhausted. Try Verbal Anchor or Query Piece instead.');
         return;
       }
       if (kind === 'normal') {
+        const moveNum = Math.floor(chessRef.current.history().length / 2) + 1;
+        setFirstPeekMove((prev) => prev ?? moveNum);
         setPeeksUsed((p) => p + 1);
         setBlindStreak(0);
       }
@@ -528,15 +615,11 @@ export function BlindfoldPlayView({
   const handleVoice = useCallback(
     (raw: string) => {
       const cmd = parseVoiceTurnCommand(raw, fen);
-      if (cmd.kind === 'move') {
-        applyPlayerMove(cmd.san);
-      } else if (cmd.kind === 'recap') {
-        handleVerbalRecap();
-      } else if (cmd.kind === 'replay_last') {
-        void handleReplayLastTwo();
-      } else if (cmd.kind === 'peek') {
-        handlePeek('normal');
-      } else if (cmd.kind === 'query_square') {
+      if (cmd.kind === 'move') applyPlayerMove(cmd.san);
+      else if (cmd.kind === 'recap') handleVerbalRecap();
+      else if (cmd.kind === 'replay_last') void handleReplayLastTwo();
+      else if (cmd.kind === 'peek') handlePeek('normal');
+      else if (cmd.kind === 'query_square') {
         const msg = querySquare(fen, cmd.square);
         setAnchorMessage(msg);
         if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
@@ -559,7 +642,6 @@ export function BlindfoldPlayView({
     ],
   );
 
-  // Build pieces map with fade-out opacity calculation
   const boardPieces = useMemo(() => {
     const c = new Chess(fen);
     const currentPly = history.length;
@@ -571,10 +653,7 @@ export function BlindfoldPlayView({
         if (visibility === 'fade-out' && tempRevealMode === 'none') {
           const lastPly = lastMovedPlyBySquare[cell.square] ?? 0;
           const age = currentPly - lastPly;
-          // Fade out completely 4 plies after moving (or after ply 4 for untouched pieces)
-          if (currentPly >= 2) {
-            opacity = Math.max(0, 1 - age * 0.28);
-          }
+          if (currentPly >= 2) opacity = Math.max(0, 1 - age * 0.28);
         }
         map[cell.square] = { type: cell.type, color: cell.color, opacity };
       }
@@ -589,23 +668,16 @@ export function BlindfoldPlayView({
         ? 'colored-tokens'
         : visibility;
 
-  const title =
-    mode === 'mini-game'
-      ? 'Reduced-Piece Mini-Games'
-      : mode === 'token-game'
-        ? 'Token Full Games'
-        : 'Incremental Blindfold Play';
+  const moveNum = Math.floor(history.length / 2) + 1;
 
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
-        title={title}
+        title={def.title}
         subtitle={
           started && !summary
-            ? `${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Local bot'} ${botElo} Elo · ${VIS_LABELS[visibility]} · Peeks ${peeksUsed}/${peekBudget === 99 ? '∞' : peekBudget}`
-            : mode === 'blindfold-game'
-              ? 'Stage 6 · Full Game'
-              : 'Stage 3 · Progressive Visibility'
+            ? `${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Local bot'} ${botElo} Elo · ${VIS_LABELS[visibility]} · Peeks ${peeksUsed}/${peekBudget === 99 ? '∞' : peekBudget}${targetMoves > 0 ? ` · Move ${Math.min(moveNum, targetMoves)}/${targetMoves}` : ''}`
+            : `Ring ${def.stage} · Step ${def.stepCode}`
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -624,12 +696,28 @@ export function BlindfoldPlayView({
           <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
             <div>
               <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                Configure your game
+                {def.title}
               </h2>
               <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                Runs offline via Stockfish WASM. Use the keypad, board tap, or voice commands during play.
+                {def.summary}
               </p>
             </div>
+
+            {hasTiers && (
+              <TierSelector
+                drillId={mode}
+                selectedTier={tier}
+                srs={srs}
+                onSelectTier={handleSelectTier}
+              />
+            )}
+
+            {!hasTiers && (
+              <div className="text-xs text-[var(--ink-secondary)] bg-[var(--accent-ring-soft)] rounded-xl px-3.5 py-2.5 leading-relaxed">
+                <strong className="text-[var(--accent-ring)]">Milestone goal: </strong>
+                {def.mastery.description}
+              </div>
+            )}
 
             {mode === 'mini-game' && (
               <div>
@@ -670,13 +758,7 @@ export function BlindfoldPlayView({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {(
-                  [
-                    'colored-tokens',
-                    'neutral-tokens',
-                    'fade-out',
-                    'blank',
-                    'normal',
-                  ] as VisibilityMode[]
+                  ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank', 'normal'] as VisibilityMode[]
                 ).map((vis) => (
                   <button
                     key={vis}
@@ -694,7 +776,7 @@ export function BlindfoldPlayView({
               </div>
             </div>
 
-            {/* Bot Elo slider */}
+            {/* Bot Elo */}
             <div>
               <div className="flex justify-between text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
                 <span>Bot strength</span>
@@ -711,14 +793,8 @@ export function BlindfoldPlayView({
                 onChange={(e) => setBotElo(Number(e.target.value))}
                 className="w-full accent-[var(--accent-ring)]"
               />
-              <div className="flex justify-between text-[11px] text-[var(--ink-muted)]">
-                <span>400 (Beginner)</span>
-                <span>1000 (Club)</span>
-                <span>1800 (Strong)</span>
-              </div>
             </div>
 
-            {/* Play as & Peek budget */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
@@ -734,7 +810,7 @@ export function BlindfoldPlayView({
                     <button
                       key={c}
                       type="button"
-                      disabled={mode === 'mini-game' && c === 'b'}
+                      disabled={usesReducedSetup && c === 'b'}
                       onClick={() => setPlayerColor(c)}
                       className={`py-2 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-40 ${
                         playerColor === c
@@ -776,46 +852,46 @@ export function BlindfoldPlayView({
               </div>
             </div>
 
-            {/* Incremental auto-reveal */}
-            <div>
-              <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                Auto-reveal cadence (incremental blindfolding)
+            {mode.startsWith('blindfold') && (
+              <div>
+                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                  Auto-reveal cadence
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    [0, 'Off'],
+                    [2, 'Every 2'],
+                    [4, 'Every 4'],
+                    [8, 'Every 8'],
+                  ].map(([n, label]) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setAutoRevealEvery(Number(n))}
+                      className={`py-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                        autoRevealEvery === Number(n)
+                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  [0, 'Off'],
-                  [2, 'Every 2'],
-                  [4, 'Every 4'],
-                  [8, 'Every 8'],
-                ].map(([n, label]) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setAutoRevealEvery(Number(n))}
-                    className={`py-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                      autoRevealEvery === Number(n)
-                        ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                        : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
 
             <button
               type="button"
               onClick={startNewGame}
               className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
             >
-              Start game
+              {targetMoves > 0 ? `Start ${targetMoves}-move opening sprint` : 'Start game'}
             </button>
           </div>
         </div>
       ) : (
         <div className="flex-1 max-w-5xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5">
-          {/* Left: Board & Status */}
           <div className="w-full max-w-[480px] space-y-2.5">
             <ChessBoard
               pieces={boardPieces}
@@ -831,26 +907,20 @@ export function BlindfoldPlayView({
 
             <div className="flex items-center justify-between text-xs px-1 text-[var(--ink-secondary)]">
               <span>
-                {botThinking
-                  ? 'Bot is thinking...'
-                  : isPlayerTurn
-                    ? 'Your turn'
-                    : 'Waiting...'}
+                {botThinking ? 'Bot is thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
               </span>
               <span>
-                Blind streak: <strong>{blindStreak}p</strong> · Illegal attempts:{' '}
+                Blind streak: <strong>{blindStreak}p</strong> · Illegal:{' '}
                 <strong>{illegalAttempts}</strong>
               </span>
             </div>
           </div>
 
-          {/* Right: Move Sheet, Lifelines, Keypad, Voice */}
           <div className="w-full max-w-[480px] lg:w-96 flex flex-col gap-3">
-            {/* Move list + feedback */}
             <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                  Moves ({history.length} plies)
+                  Moves ({history.length} plies{targetMoves > 0 ? ` / ${targetMoves * 2}` : ''})
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -890,7 +960,6 @@ export function BlindfoldPlayView({
                     ))}
               </div>
 
-              {/* Cheaper recovery lifelines */}
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
@@ -947,9 +1016,7 @@ export function BlindfoldPlayView({
                       onClick={() => {
                         const msg = queryPieceLocations(fen, pt);
                         setAnchorMessage(msg);
-                        if (settings.audioEnabled) {
-                          soundEngine.speakFreeText(msg, settings.speechRate);
-                        }
+                        if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
                         setQueryOpen(false);
                       }}
                       className="text-xs px-2.5 py-1 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"

@@ -29,33 +29,41 @@ export function PlayPage({
   }> = [
     {
       id: 'blindfold-game',
-      title: 'Full Blindfold Game vs Stockfish',
+      title: 'Rung 4: Pure Blindfold Game (0 Peeks)',
       subtitle:
-        'Blank board, scaled 400–1800 Elo offline bot, peek budget, auto-reveal cadence, verbal anchors, keypad, and voice.',
+        'Full game vs offline Stockfish (700–1800 Elo), Blank board, keypad or voice, plus Post-Game Drift Report.',
       icon: EyeOff,
-      cta: 'Play blindfolded',
+      cta: 'Play pure blind',
     },
     {
-      id: 'token-game',
-      title: 'Token & Fade-Out Full Game',
+      id: 'blindfold-rung-1',
+      title: 'Rung 1: Auto-Reveal Training Wheels',
       subtitle:
-        'Use NoirChess-style colored tokens, identical neutral tokens, or fade-out pieces that vanish after moving.',
+        'Blank board vs 500 Elo Stockfish that flashes automatically every 4 moves so your mental model never collapses.',
+      icon: EyeOff,
+      cta: 'Start Rung 1',
+    },
+    {
+      id: 'opening-sprint',
+      title: 'Ring 3: Opening Sprints (6 / 8 / 10 Moves)',
+      subtitle:
+        'Play only the opening moves from startpos in Colored Tokens, Fade-Out, or Blank board before verifying.',
       icon: Grid2X2,
-      cta: 'Play token game',
+      cta: 'Start sprint',
     },
     {
       id: 'mini-game',
-      title: 'Reduced-Piece Mini-Games',
+      title: 'Ring 3: Reduced-Piece Mini-Endgames',
       subtitle:
-        'Practice 3 to 10 piece endgames (K+R, K+Q, rook endgames, minor skirmishes) before holding a full 32-piece board.',
+        'Practice 3 to 10 piece endgames (K+R, K+Q, rook endgames, minor skirmishes) stepping from tokens to blank.',
       icon: Swords,
       cta: 'Start mini-game',
     },
     {
       id: 'master-miniatures',
-      title: 'Follow Classical Miniatures',
+      title: 'Ring 5: Classical Miniatures & Audio Replay',
       subtitle:
-        'Step through famous forcing games blindfolded for 2 to 12 plies at a time with active verification checks.',
+        'Follow famous forcing games with fading move sheets (Full → Last 2 → Audio-only) and active checks.',
       icon: BookOpen,
       cta: 'Follow a game',
     },

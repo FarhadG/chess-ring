@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
-import type { Color, SessionRecord, SquareStat, UserSettings } from '../types/chess';
+import type {
+  Color,
+  DrillSrsState,
+  SessionRecord,
+  SquareStat,
+  TierLevel,
+  UserSettings,
+} from '../types/chess';
 import { getSquareColor } from '../engine/chessHelpers';
 import { pickAdaptiveSquare } from '../engine/drillGenerators';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SessionSummary } from '../components/SessionSummary';
+import { TierSelector } from '../components/TierSelector';
 
 interface CoordinatesDrillProps {
   settings: UserSettings;
   squareStats: Record<string, SquareStat>;
+  srs?: DrillSrsState;
+  initialTier?: TierLevel;
   onRecordSquare: (sq: string, correct: boolean, ms: number) => void;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
@@ -23,16 +33,34 @@ const TOTAL_PROMPTS = 20;
 export function CoordinatesDrill({
   settings,
   squareStats,
+  srs,
+  initialTier,
   onRecordSquare,
   onComplete,
   onBack,
   onToggleAudio,
 }: CoordinatesDrillProps) {
+  const defaultTier: TierLevel = initialTier ?? srs?.recommendedTier ?? 1;
+  const [tier, setTier] = useState<TierLevel>(defaultTier);
   const [perspectiveMode, setPerspectiveMode] = useState<'w' | 'b' | 'random'>(
-    settings.defaultPerspective,
+    defaultTier === 3 ? 'random' : 'w',
   );
-  const [showCoords, setShowCoords] = useState(false);
+  const [showCoords, setShowCoords] = useState(defaultTier === 1);
   const [audioOnlyPrompt, setAudioOnlyPrompt] = useState(false);
+
+  const handleSelectTier = (t: TierLevel) => {
+    setTier(t);
+    if (t === 1) {
+      setShowCoords(true);
+      setPerspectiveMode('w');
+    } else if (t === 2) {
+      setShowCoords(false);
+      setPerspectiveMode('w');
+    } else {
+      setShowCoords(false);
+      setPerspectiveMode('random');
+    }
+  };
   const [started, setStarted] = useState(false);
   const [orientation, setOrientation] = useState<Color>('w');
   const [target, setTarget] = useState<Square>('e4');
@@ -117,6 +145,7 @@ export function CoordinatesDrill({
         id: crypto.randomUUID(),
         drillId: 'coordinates',
         stage: 1,
+        tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
@@ -142,11 +171,11 @@ export function CoordinatesDrill({
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
       <DrillHeader
-        title="Coordinate Reflex"
+        title="Square Addresses"
         subtitle={
           started && !summary
-            ? `${index + 1} of ${TOTAL_PROMPTS} · ${orientation === 'w' ? 'White' : 'Black'} view`
-            : 'Stage 1 · Board Map'
+            ? `Tier ${tier} · ${index + 1} of ${TOTAL_PROMPTS} · ${orientation === 'w' ? 'White' : 'Black'} view`
+            : 'Ring 1 · Step 1.1'
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -161,16 +190,23 @@ export function CoordinatesDrill({
           onDone={onBack}
         />
       ) : !started ? (
-        <div className="max-w-lg mx-auto w-full px-4 py-8 space-y-6">
+        <div className="max-w-xl mx-auto w-full px-4 py-6 space-y-6">
           <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
             <div>
               <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
                 Tap 20 adaptive coordinates
               </h2>
               <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                Squares you hesitate on appear more often. Turn off edge labels as soon as you can.
+                Squares you hesitate on appear more often. Color Echo tags each tapped square to prime your color map.
               </p>
             </div>
+
+            <TierSelector
+              drillId="coordinates"
+              selectedTier={tier}
+              srs={srs}
+              onSelectTier={handleSelectTier}
+            />
 
             <div className="space-y-3">
               <div>

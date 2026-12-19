@@ -441,3 +441,123 @@ export function getSquareVisualAnchor(sq: Square): VisualAnchorInfo {
     anchorSquares: [q.cornerDark, qNeighbor],
   };
 }
+
+/** Returns squares on the diagonal connecting sq1 and sq2 (inclusive), or [] if not on same diagonal. */
+export function getDiagonalBetween(sq1: Square, sq2: Square): Square[] {
+  if (!areOnSameDiagonal(sq1, sq2)) return [];
+  const a = squareToCoords(sq1);
+  const b = squareToCoords(sq2);
+  const df = Math.sign(b.file - a.file);
+  const dr = Math.sign(b.rank - a.rank);
+  const out: Square[] = [];
+  let f = a.file;
+  let r = a.rank;
+  while (true) {
+    out.push(coordsToSquare(f, r)!);
+    if (f === b.file && r === b.rank) break;
+    f += df;
+    r += dr;
+  }
+  return out;
+}
+
+/** Returns the 4 diagonal ray directions from sq (each array sorted outward, ending at the board edge). */
+export function getDiagonalRaysFrom(sq: Square): {
+  ne: Square[];
+  nw: Square[];
+  se: Square[];
+  sw: Square[];
+  all: Square[];
+  edgeEndpoints: Square[];
+} {
+  const { file, rank } = squareToCoords(sq);
+  const trace = (df: number, dr: number): Square[] => {
+    const ray: Square[] = [];
+    let f = file + df;
+    let r = rank + dr;
+    while (f >= 0 && f <= 7 && r >= 0 && r <= 7) {
+      ray.push(coordsToSquare(f, r)!);
+      f += df;
+      r += dr;
+    }
+    return ray;
+  };
+  const ne = trace(1, 1);
+  const nw = trace(-1, 1);
+  const se = trace(1, -1);
+  const sw = trace(-1, -1);
+  const edgeEndpoints = [ne, nw, se, sw]
+    .filter((r) => r.length > 0)
+    .map((r) => r[r.length - 1]);
+  return {
+    ne,
+    nw,
+    se,
+    sw,
+    all: [sq, ...ne, ...nw, ...se, ...sw],
+    edgeEndpoints,
+  };
+}
+
+export interface RelativeMoveCue {
+  from: Square;
+  to: Square;
+  label: string; // e.g. "3 up", "2 up-right", "up 2, left 1"
+  clipKeys: string[]; // offline Neural TTS clip keys
+}
+
+/** Describe a legal single-piece move using relative directions (never revealing the destination square). */
+export function describeRelativeMove(
+  piece: PieceType,
+  from: Square,
+  to: Square,
+): RelativeMoveCue {
+  const a = squareToCoords(from);
+  const b = squareToCoords(to);
+  const df = b.file - a.file;
+  const dr = b.rank - a.rank;
+
+  if (piece === 'n') {
+    const vDir = dr > 0 ? 'up' : 'down';
+    const hDir = df > 0 ? 'right' : 'left';
+    const vAbs = Math.abs(dr);
+    const hAbs = Math.abs(df);
+    return {
+      from,
+      to,
+      label: `${vDir} ${vAbs}, ${hDir} ${hAbs}`,
+      clipKeys: [`dir_${vDir}`, `num_${vAbs}`, `dir_${hDir}`, `num_${hAbs}`],
+    };
+  }
+
+  const dist = Math.max(Math.abs(df), Math.abs(dr));
+  const distWord = dist === 1 ? 'square' : 'squares';
+  const numKey = `num_${Math.min(5, dist)}`;
+
+  if (df === 0) {
+    const dir = dr > 0 ? 'up' : 'down';
+    return {
+      from,
+      to,
+      label: `${dist} ${distWord} ${dir}`,
+      clipKeys: [numKey, distWord, `dir_${dir}`],
+    };
+  }
+  if (dr === 0) {
+    const dir = df > 0 ? 'right' : 'left';
+    return {
+      from,
+      to,
+      label: `${dist} ${distWord} ${dir}`,
+      clipKeys: [numKey, distWord, `dir_${dir}`],
+    };
+  }
+  const v = dr > 0 ? 'up' : 'down';
+  const h = df > 0 ? 'right' : 'left';
+  return {
+    from,
+    to,
+    label: `${dist} ${distWord} ${v}-${h}`,
+    clipKeys: [numKey, distWord, `dir_${v}_${h}`],
+  };
+}

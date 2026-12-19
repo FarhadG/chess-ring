@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { EyeOff, Lightbulb, Volume2 } from 'lucide-react';
-import type { SessionRecord, UserSettings, VisibilityMode } from '../types/chess';
+import { EyeOff, Lightbulb, SkipForward, Volume2 } from 'lucide-react';
+import type {
+  DrillSrsState,
+  SessionRecord,
+  TierLevel,
+  UserSettings,
+  VisibilityMode,
+} from '../types/chess';
 import { BLIND_PUZZLES, type BlindPuzzle } from '../data/puzzles';
 import { boardMapFromFen, getPieceName } from '../engine/chessHelpers';
 import { parseVoiceTurnCommand } from '../engine/voiceParser';
@@ -10,11 +16,14 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
+import { TierSelector } from '../components/TierSelector';
 import { VoiceControl } from '../components/VoiceControl';
 
 interface BlindTacticsDrillProps {
-  kind: 'memory' | 'stepback';
+  drillId: 'memory-tactics' | 'stepback-tactics' | 'deep-stepback';
   settings: UserSettings;
+  srs?: DrillSrsState;
+  initialTier?: TierLevel;
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
@@ -36,27 +45,42 @@ function describePositionText(fen: string): { white: string[]; black: string[]; 
 }
 
 export function BlindTacticsDrill({
-  kind,
+  drillId,
   settings,
+  srs,
+  initialTier,
   onComplete,
   onBack,
   onToggleAudio,
 }: BlindTacticsDrillProps) {
-  const pool = useMemo(
-    () => BLIND_PUZZLES.filter((p) => p.kind === kind),
-    [kind],
-  );
-  const totalPuzzles = Math.min(6, pool.length);
-
-  const [studyFormat, setStudyFormat] = useState<'visual' | 'textual'>('visual');
-  const [solveVisibility, setSolveVisibility] = useState<VisibilityMode>(
-    kind === 'memory' ? 'blank' : 'blank',
+  const isMemory = drillId === 'memory-tactics';
+  const isDeep = drillId === 'deep-stepback';
+  const [tier, setTier] = useState<TierLevel>(
+    initialTier ?? srs?.recommendedTier ?? 1,
   );
   const [started, setStarted] = useState(false);
 
-  const [queue, setQueue] = useState<BlindPuzzle[]>(() => pool.slice(0, totalPuzzles));
+  const pool = useMemo(() => {
+    if (isMemory) return BLIND_PUZZLES.filter((p) => p.kind === 'memory');
+    if (isDeep) {
+      if (tier === 1) return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 3);
+      if (tier === 2) return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 4);
+      return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 3);
+    }
+    // 1-2 ply stepback (strictly separated!)
+    if (tier === 1) return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 1);
+    return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 2);
+  }, [isDeep, isMemory, tier]);
+
+  const studyFormat: 'visual' | 'textual' = isMemory && tier === 3 ? 'textual' : 'visual';
+  const solveVisibility: VisibilityMode =
+    isMemory && tier === 1 ? 'colored-tokens' : 'blank';
+  const frozenBoardOnSolve = !isMemory && tier < 3;
+
+  const [queue, setQueue] = useState<BlindPuzzle[]>(() => pool.slice(0, 5));
   const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<'study' | 'solve' | 'reveal'>('study');
+  const [phase, setPhase] = useState<'study' | 'stepping' | 'solve' | 'reveal'>('study');
+  const [setupStepped, setSetupStepped] = useState(0);
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -69,19 +93,13 @@ export function BlindTacticsDrill({
   const solveAtRef = useRef(Date.now());
 
   const current = queue[index];
+  const totalPuzzles = queue.length;
 
-  // Compute target FEN after setupMoves (for stepback)
   const targetState = useMemo(() => {
     if (!current) return { fen: new Chess().fen(), legalSans: [] as string[], turn: 'w' as const };
     const c = new Chess(current.fen);
-    for (const mv of current.setupMoves) {
-      c.move(mv);
-    }
-    return {
-      fen: c.fen(),
-      legalSans: c.moves(),
-      turn: c.turn(),
-    };
+    for (const mv of current.setupMoves) c.move(mv);
+    return { fen: c.fen(), legalSans: c.moves(), turn: c.turn() };
   }, [current]);
 
   const textSummary = useMemo(
@@ -95,8 +113,8 @@ export function BlindTacticsDrill({
 
   const startSession = () => {
     void soundEngine.preload();
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, totalPuzzles);
-    setQueue(shuffled);
+    const list = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(5, pool.length));
+    setQueue(list);
     setIndex(0);
     setCorrect(0);
     setTotalMs(0);
@@ -105,28 +123,43 @@ export function BlindTacticsDrill({
     setFeedback(null);
     setShowHint(false);
     setSelectedSq(null);
+    setSetupStepped(0);
     setPhase('study');
     startedAtRef.current = Date.now();
     setStarted(true);
   };
 
-  const speakSetupMoves = useCallback(
-    async (puzzle: BlindPuzzle) => {
-      if (!settings.audioEnabled || puzzle.setupMoves.length === 0) return;
-      for (const san of puzzle.setupMoves) {
-        await soundEngine.speakSan(san, settings.speechRate);
-        await new Promise((r) => setTimeout(r, 950));
-      }
-    },
-    [settings.audioEnabled, settings.speechRate],
-  );
-
-  const beginSolve = () => {
-    setPhase('solve');
+  const beginSteppingOrSolve = () => {
     setSelectedSq(null);
-    solveAtRef.current = Date.now();
-    if (current && current.setupMoves.length > 0) {
-      void speakSetupMoves(current);
+    if (!current || current.setupMoves.length === 0) {
+      setPhase('solve');
+      solveAtRef.current = Date.now();
+      return;
+    }
+    // Manual tap-to-step: reveal move 1 immediately and let player step through the rest at their own pace!
+    setSetupStepped(1);
+    if (settings.audioEnabled) {
+      void soundEngine.speakSan(current.setupMoves[0], settings.speechRate);
+    }
+    if (current.setupMoves.length === 1) {
+      setPhase('solve');
+      solveAtRef.current = Date.now();
+    } else {
+      setPhase('stepping');
+    }
+  };
+
+  const stepNextSetupMove = () => {
+    if (!current) return;
+    const nextCount = setupStepped + 1;
+    const san = current.setupMoves[setupStepped];
+    if (san && settings.audioEnabled) {
+      void soundEngine.speakSan(san, settings.speechRate);
+    }
+    setSetupStepped(nextCount);
+    if (nextCount >= current.setupMoves.length) {
+      setPhase('solve');
+      solveAtRef.current = Date.now();
     }
   };
 
@@ -138,7 +171,6 @@ export function BlindTacticsDrill({
       try {
         played = chess.move(rawMove);
       } catch {
-        // Try forgiving match stripping check symbols
         const match = chess
           .moves()
           .find(
@@ -151,7 +183,7 @@ export function BlindTacticsDrill({
 
       if (!played) {
         if (settings.soundEffectsEnabled) soundEngine.playChime('wrong');
-        setFeedback({ ok: false, msg: `"${rawMove}" is not a legal move in the updated position.` });
+        setFeedback({ ok: false, msg: `"${rawMove}" is not legal in the updated position.` });
         return;
       }
 
@@ -209,11 +241,8 @@ export function BlindTacticsDrill({
     (transcript: string) => {
       if (phase !== 'solve') return;
       const cmd = parseVoiceTurnCommand(transcript, targetState.fen);
-      if (cmd.kind === 'move') {
-        evaluateMoveSan(cmd.san);
-      } else {
-        setFeedback({ ok: false, msg: `Heard "${transcript}" — could not match a legal move.` });
-      }
+      if (cmd.kind === 'move') evaluateMoveSan(cmd.san);
+      else setFeedback({ ok: false, msg: `Heard "${transcript}" — could not match a legal move.` });
     },
     [evaluateMoveSan, phase, targetState.fen],
   );
@@ -223,16 +252,17 @@ export function BlindTacticsDrill({
     if (nextIdx >= totalPuzzles) {
       const rec: SessionRecord = {
         id: crypto.randomUUID(),
-        drillId: kind === 'memory' ? 'memory-tactics' : 'stepback-tactics',
+        drillId,
         stage: 4,
+        tier,
         startedAt: startedAtRef.current,
         completedAt: Date.now(),
         durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
         attempts: totalPuzzles,
         correct,
-        accuracy: correct / totalPuzzles,
+        accuracy: correct / Math.max(1, totalPuzzles),
         avgResponseMs: Math.round(totalMs / Math.max(1, totalPuzzles)),
-        maxBlindPlies: kind === 'stepback' ? Math.max(...queue.map((p) => p.setupMoves.length)) : 1,
+        maxBlindPlies: isMemory ? 1 : Math.max(...queue.map((p) => p.setupMoves.length)),
         visibilityMode: solveVisibility,
         mistakeNotes: mistakes,
       };
@@ -241,13 +271,18 @@ export function BlindTacticsDrill({
     } else {
       setIndex(nextIdx);
       setPhase('study');
+      setSetupStepped(0);
       setFeedback(null);
       setShowHint(false);
       setSelectedSq(null);
     }
   };
 
-  const title = kind === 'memory' ? 'Memory & Textual Tactics' : 'Stepback Visualization';
+  const title = isMemory
+    ? 'Snapshot Tactics (0-Ply)'
+    : isDeep
+      ? 'Deep Stepback (3–4 Plies)'
+      : '1–2 Ply Stepback';
 
   return (
     <div className="min-h-full flex flex-col bg-[var(--surface-canvas)]">
@@ -255,8 +290,8 @@ export function BlindTacticsDrill({
         title={title}
         subtitle={
           started && !summary && current
-            ? `Puzzle ${index + 1} of ${totalPuzzles} · ${current.motif}`
-            : 'Stage 4 · Blindfold Tactics'
+            ? `Tier ${tier} · Puzzle ${index + 1} of ${totalPuzzles} · ${current.motif}`
+            : `Ring 4 · Step ${isMemory ? '4.1' : isDeep ? '4.3' : '4.2'}`
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -265,99 +300,48 @@ export function BlindTacticsDrill({
 
       {summary ? (
         <SessionSummary
-          drillId={kind === 'memory' ? 'memory-tactics' : 'stepback-tactics'}
+          drillId={drillId}
           record={summary}
           onRepeat={startSession}
           onDone={onBack}
         />
       ) : !started ? (
-        <div className="max-w-lg mx-auto w-full px-4 py-8">
+        <div className="max-w-xl mx-auto w-full px-4 py-6">
           <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5">
             <div>
               <h2 className="text-lg font-bold m-0 text-[var(--ink-primary)]">
-                {kind === 'memory'
-                  ? 'Memorize the position, then solve without pieces'
-                  : 'Update a frozen board in your head, then find the tactic'}
+                {isMemory
+                  ? 'Memorize a tactical position, then find the winning move'
+                  : 'Tap through setup moves at your own pace, then solve blind'}
               </h2>
               <p className="text-sm text-[var(--ink-secondary)] mt-1 m-0">
-                {kind === 'memory'
-                  ? 'Study either a board diagram or NoirChess-style text coordinates, hide the pieces, and enter the winning move.'
-                  : 'Inspect the starting diagram, then visualize 1 to 4 setup moves without the board updating before solving.'}
+                {isMemory
+                  ? 'Graduate from Colored Tokens to a Blank Board, then solve directly from a text coordinate list.'
+                  : 'Strictly sorted by ply depth so you stretch calculation one half-move at a time without forced timers.'}
               </p>
             </div>
 
-            {kind === 'memory' && (
-              <div>
-                <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Study format
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['visual', 'Board diagram'],
-                      ['textual', 'Text coordinates only'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setStudyFormat(val)}
-                      className={`py-2 rounded-lg text-sm font-medium border cursor-pointer ${
-                        studyFormat === val
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                Solve mode visibility
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ['colored-tokens', 'Colored tokens'],
-                    ['neutral-tokens', 'Neutral tokens'],
-                    ['blank', 'Blank board'],
-                  ] as const
-                ).map(([vis, label]) => (
-                  <button
-                    key={vis}
-                    type="button"
-                    onClick={() => setSolveVisibility(vis)}
-                    className={`py-2 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                      solveVisibility === vis
-                        ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                        : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <TierSelector
+              drillId={drillId}
+              selectedTier={tier}
+              srs={srs}
+              onSelectTier={setTier}
+            />
 
             <button
               type="button"
               onClick={startSession}
               className="w-full py-3 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm cursor-pointer"
             >
-              Start {totalPuzzles}-puzzle set
+              Start Tier {tier} ({Math.min(5, pool.length)} puzzles)
             </button>
           </div>
         </div>
       ) : (
         current && (
           <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-4 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
-            {/* Left: Board or Textual Card */}
             <div className="w-full max-w-[460px]">
-              {phase === 'study' && kind === 'memory' && studyFormat === 'textual' ? (
+              {phase === 'study' && studyFormat === 'textual' ? (
                 <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-6 space-y-4">
                   <div className="text-sm font-semibold text-[var(--ink-primary)]">
                     Build this position in your mind ({textSummary.turn} to move)
@@ -384,16 +368,16 @@ export function BlindTacticsDrill({
                   pieces={boardMapFromFen(
                     phase === 'reveal'
                       ? targetState.fen
-                      : kind === 'stepback'
-                        ? current.fen // stays frozen on starting position during stepback!
+                      : !isMemory
+                        ? current.fen
                         : targetState.fen,
                   )}
                   orientation={targetState.turn}
                   visibility={
                     phase === 'study' || phase === 'reveal'
                       ? 'normal'
-                      : kind === 'stepback' && solveVisibility !== 'blank'
-                        ? 'normal' // frozen visual board for stepback unless user chose blank
+                      : frozenBoardOnSolve
+                        ? 'normal'
                         : solveVisibility
                   }
                   showCoordinates={settings.showCoordinates}
@@ -404,8 +388,7 @@ export function BlindTacticsDrill({
               )}
             </div>
 
-            {/* Right: Phase Controls, Keypad, Voice */}
-            <div className="w-full max-w-[460px] lg:w-80 flex flex-col gap-3">
+            <div className="w-full max-w-[460px] lg:w-84 flex flex-col gap-3">
               <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold m-0 text-[var(--ink-primary)]">
@@ -419,44 +402,58 @@ export function BlindTacticsDrill({
                 {phase === 'study' && (
                   <>
                     <p className="text-xs text-[var(--ink-secondary)] m-0">
-                      {kind === 'memory'
-                        ? 'Take as long as you need to anchor every piece. When ready, switch to blindfold solve.'
-                        : `Study the starting board. When you click Begin, ${current.setupMoves.length} move${current.setupMoves.length > 1 ? 's' : ''} will be played mentally without updating the board.`}
+                      {isMemory
+                        ? 'Anchor every piece mentally, then switch to blind solve.'
+                        : `Study the starting board, then tap through ${current.setupMoves.length} setup move${current.setupMoves.length > 1 ? 's' : ''} one by one without the board updating.`}
                     </p>
                     <button
                       type="button"
-                      onClick={beginSolve}
+                      onClick={beginSteppingOrSolve}
                       className="w-full py-2.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <EyeOff className="w-4 h-4" />
-                      {kind === 'memory' ? 'Hide & solve' : 'Begin stepback moves'}
+                      {isMemory ? 'Hide & solve' : 'Show setup move 1'}
                     </button>
                   </>
                 )}
 
+                {(phase === 'stepping' || (phase === 'solve' && current.setupMoves.length > 0)) && (
+                  <div className="p-3 rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[var(--accent-amber)]">
+                        Mental setup ({setupStepped}/{current.setupMoves.length}):
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const last = current.setupMoves[Math.max(0, setupStepped - 1)];
+                          if (last) void soundEngine.speakSan(last, settings.speechRate);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs text-[var(--accent-amber)] cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Repeat
+                      </button>
+                    </div>
+                    <div className="font-notation text-base font-bold text-[var(--ink-primary)]">
+                      {current.setupMoves.slice(0, setupStepped).join('  →  ')}
+                    </div>
+
+                    {phase === 'stepping' && (
+                      <button
+                        type="button"
+                        onClick={stepNextSetupMove}
+                        className="w-full py-2 rounded-lg bg-[var(--accent-amber)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <SkipForward className="w-3.5 h-3.5" />
+                        Next setup move ({setupStepped + 1}/{current.setupMoves.length})
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {phase === 'solve' && (
                   <>
-                    {current.setupMoves.length > 0 && (
-                      <div className="p-3 rounded-xl bg-[var(--accent-amber-soft)] border border-[#E8D2AC] space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[var(--accent-amber)]">
-                            Visualize these moves:
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void speakSetupMoves(current)}
-                            className="inline-flex items-center gap-1 text-xs text-[var(--accent-amber)] cursor-pointer"
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                            Speak
-                          </button>
-                        </div>
-                        <div className="font-notation text-base font-bold text-[var(--ink-primary)]">
-                          {current.setupMoves.join('  →  ')}
-                        </div>
-                      </div>
-                    )}
-
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-[var(--ink-secondary)]">
                         Enter winning move for {targetState.turn === 'w' ? 'White' : 'Black'}
