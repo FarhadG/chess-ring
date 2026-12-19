@@ -89,10 +89,6 @@ export function ChessBoard({
               bg = isLight ? 'var(--sq-light)' : 'var(--sq-dark)';
             }
 
-            if (isSelected) {
-              bg = 'var(--sq-select)';
-            }
-
             const coordColor = !showTrueColor
               ? '#5D7066'
               : isBlank
@@ -119,27 +115,53 @@ export function ChessBoard({
                   cursor: interactive && !disabled ? 'pointer' : 'default',
                 }}
               >
-                {/* State overlay */}
+                {/* Outline-only state indicators so true light/dark square colors stay unobscured */}
+                {isSelected && (
+                  <span
+                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
+                    style={{
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.7), inset 0 0 0 1px rgba(255,255,255,0.45)',
+                    }}
+                  />
+                )}
                 {hl === 'prompt' && (
-                  <span className="absolute inset-1 rounded-md border-[3px] border-[#B87314] bg-[#B87314]/20 pointer-events-none" />
+                  <span
+                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#C87B16] pointer-events-none z-10"
+                    style={{
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.65)',
+                    }}
+                  />
                 )}
                 {hl === 'anchor' && (
-                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#1F6F50] bg-[#1F6F50]/30 pointer-events-none" />
+                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#14532D] bg-white/80 pointer-events-none z-10" />
                 )}
                 {hl === 'target' && (
-                  <span className="absolute inset-1.5 rounded-full border-2 border-[#1F6F50] bg-[#1F6F50]/20 pointer-events-none" />
+                  <span
+                    className="absolute inset-[3px] rounded-full border-[3px] border-[#16A34A] pointer-events-none z-10"
+                    style={{ boxShadow: '0 0 0 1px rgba(255,255,255,0.65)' }}
+                  />
                 )}
                 {hl === 'correct' && (
-                  <span className="absolute inset-0 bg-[#1F6F50]/45 pointer-events-none" />
+                  <span
+                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#16A34A] pointer-events-none z-10"
+                    style={{
+                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85), inset 0 0 0 1px rgba(255,255,255,0.55)',
+                    }}
+                  />
                 )}
                 {hl === 'wrong' && (
-                  <span className="absolute inset-0 bg-[#B83A2D]/50 pointer-events-none" />
+                  <span
+                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#DC2626] pointer-events-none z-10"
+                    style={{
+                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8), inset 0 0 0 1px rgba(255,255,255,0.5)',
+                    }}
+                  />
                 )}
                 {hl === 'danger' && (
-                  <span className="absolute inset-0 bg-[#B83A2D]/30 pointer-events-none" />
+                  <span className="absolute inset-[2px] rounded-[4px] border-2 border-dashed border-[#DC2626] pointer-events-none z-10" />
                 )}
                 {hl === 'path' && (
-                  <span className="absolute w-3 h-3 rounded-full bg-[#B87314]/80 pointer-events-none" />
+                  <span className="absolute w-3 h-3 rounded-full border-2 border-white/85 bg-[#D97706] pointer-events-none z-10" />
                 )}
                 {hl === 'legal' && !piece && (
                   <span className="absolute w-3.5 h-3.5 rounded-full bg-black/22 pointer-events-none" />
