@@ -182,15 +182,20 @@ class SoundEngine {
     const ctx = this.ensureContext();
     const clampedRate = Math.max(0.7, Math.min(1.3, rate));
 
-    if (!loaded || !ctx || !this.spriteBuffer || !this.manifest) {
+    if (!loaded || !ctx || !this.spriteBuffer || !this.manifest || ctx.state !== 'running') {
+      // Fallback visual cadence when audio sprite isn't decoded or browser suspended AudioContext
+      if (loaded && ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
       for (let i = 0; i < squares.length; i++) {
         if (token !== this.seqToken) return;
         onStep?.(i);
-        this.speakFreeText(squares[i], clampedRate);
-        await new Promise<void>((resolve) => {
-          const id = window.setTimeout(resolve, Math.round(850 / clampedRate));
-          this.activeTimers.push(id);
-        });
+        if (i < squares.length - 1) {
+          await new Promise<void>((resolve) => {
+            const id = window.setTimeout(resolve, Math.round(420 / clampedRate));
+            this.activeTimers.push(id);
+          });
+        }
       }
       return;
     }

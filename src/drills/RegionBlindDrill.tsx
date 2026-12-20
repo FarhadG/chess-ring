@@ -594,7 +594,7 @@ export function RegionBlindDrill({
                 />
               )}
 
-              {subMode !== 'ray-trace' && (
+              {!isFullBlind && subMode !== 'ray-trace' && (
                 <button
                   type="button"
                   onClick={() => setAlwaysRevealBoard((v) => !v)}
@@ -743,7 +743,7 @@ export function RegionBlindDrill({
                   </button>
                 </div>
 
-                <div className="h-10 xl:h-11 flex items-center">
+                <div className="h-10 xl:h-11 flex items-center justify-between gap-2">
                   {feedback ? (
                     <div
                       className={`w-full rounded-xl px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
@@ -756,11 +756,26 @@ export function RegionBlindDrill({
                       {feedback.text}
                     </div>
                   ) : (
-                    <span className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
-                      {alwaysRevealBoard
-                        ? 'Answer first — the board confirms the trail in place.'
-                        : 'Board reveals only on misses.'}
-                    </span>
+                    <>
+                      <span className="text-[11px] xl:text-xs text-[var(--ink-muted)] min-w-0 truncate">
+                        {alwaysRevealBoard
+                          ? 'Answer first — board confirms trail in place.'
+                          : 'Board reveals only on misses.'}
+                      </span>
+                      {isFullBlind && (
+                        <button
+                          type="button"
+                          onClick={() => setAlwaysRevealBoard((v) => !v)}
+                          className={`shrink-0 text-[10.5px] font-semibold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                            alwaysRevealBoard
+                              ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
+                              : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
+                          }`}
+                        >
+                          {alwaysRevealBoard ? 'Reveal: On' : 'Misses only'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
