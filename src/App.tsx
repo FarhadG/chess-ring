@@ -127,6 +127,8 @@ export function App() {
     if (
       activeDrill === 'q1-board' ||
       activeDrill === 'q2-board' ||
+      activeDrill === 'q3-board' ||
+      activeDrill === 'q4-board' ||
       activeDrill === 'full-board'
     ) {
       return (
@@ -147,6 +149,8 @@ export function App() {
     if (
       activeDrill === 'q1-blind' ||
       activeDrill === 'half-blind' ||
+      activeDrill === 'q3-blind' ||
+      activeDrill === 'upper-half-blind' ||
       activeDrill === 'full-blind'
     ) {
       return (

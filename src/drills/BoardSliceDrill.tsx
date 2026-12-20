@@ -28,7 +28,7 @@ import { SessionSummary } from '../components/SessionSummary';
 import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
-type SliceDrillId = 'q1-board' | 'q2-board' | 'full-board';
+type SliceDrillId = 'q1-board' | 'q2-board' | 'q3-board' | 'q4-board' | 'full-board';
 type SubMode = 'guided' | 'find' | 'color-map' | 'paint' | 'fading';
 
 interface BoardSliceDrillProps {
@@ -44,7 +44,6 @@ interface BoardSliceDrillProps {
 
 const PHASE1_COUNT = 8;
 const TOTAL_GUIDED = 16;
-const TOTAL_SINGLE = 16;
 
 export function BoardSliceDrill({
   drillId,
@@ -59,7 +58,15 @@ export function BoardSliceDrill({
   const def = DRILLS[drillId];
   const isFullStep = drillId === 'full-board';
   const primaryRegionId: BoardRegionId =
-    drillId === 'q1-board' ? 'q1' : drillId === 'q2-board' ? 'q2' : 'upper-half';
+    drillId === 'q1-board'
+      ? 'q1'
+      : drillId === 'q2-board'
+        ? 'q2'
+        : drillId === 'q3-board'
+          ? 'q3'
+          : drillId === 'q4-board'
+            ? 'q4'
+            : 'full';
 
   const primaryRegion = useMemo(() => getRegionInfo(primaryRegionId), [primaryRegionId]);
   const primaryRegionSet = useMemo(
@@ -85,36 +92,27 @@ export function BoardSliceDrill({
   const [summary, setSummary] = useState<SessionRecord | null>(null);
 
   // Active phase inside 'guided':
-  // q1-board / q2-board: prompts 0..7 = Find in region, prompts 8..15 = Color Map wireframe in region
-  // full-board: prompts 0..7 = Color Map wireframe in upper-half (a5-h8), prompts 8..17 = Find across full 64 (no labels)
-  const totalPrompts =
-    subMode === 'guided' ? (isFullStep ? 18 : TOTAL_GUIDED) : TOTAL_SINGLE;
+  // Quadrant steps (q1..q4): prompts 0..7 = Find in quadrant, prompts 8..15 = Color Map wireframe in quadrant
+  // full-board: prompts 0..7 = Full 64 label-free White's view, prompts 8..15 = Full 64 label-free Black's view
+  const totalPrompts = TOTAL_GUIDED;
 
   const activeTask: 'find' | 'color-map' | 'paint' = useMemo(() => {
     if (subMode === 'paint') return 'paint';
     if (subMode === 'find') return 'find';
     if (subMode === 'color-map' || subMode === 'fading') return 'color-map';
-    // guided
-    if (isFullStep) return index < PHASE1_COUNT ? 'color-map' : 'find';
+    if (isFullStep) return 'find';
     return index < PHASE1_COUNT ? 'find' : 'color-map';
   }, [index, isFullStep, subMode]);
 
   const activePool: readonly Square[] = useMemo(() => {
-    if (isFullStep) {
-      if (subMode === 'color-map') return primaryRegion.squares; // a5-h8
-      if (subMode === 'fading' || subMode === 'find') return ALL_SQUARES;
-      return index < PHASE1_COUNT ? primaryRegion.squares : ALL_SQUARES;
-    }
+    if (isFullStep) return ALL_SQUARES;
     return primaryRegion.squares;
-  }, [index, isFullStep, primaryRegion.squares, subMode]);
+  }, [isFullStep, primaryRegion.squares]);
 
   const activeRegionOverlay: Set<string> | null = useMemo(() => {
-    if (isFullStep) {
-      if (activeTask === 'color-map' && subMode !== 'fading') return primaryRegionSet;
-      return null;
-    }
+    if (isFullStep) return null;
     return primaryRegionSet;
-  }, [activeTask, isFullStep, primaryRegionSet, subMode]);
+  }, [isFullStep, primaryRegionSet]);
 
   const showEdgeCoords = !isFullStep || activeTask === 'color-map';
 
@@ -152,22 +150,16 @@ export function BoardSliceDrill({
   const pickNextFor = useCallback(
     (nextIdx: number, modeVal: SubMode, prevSq?: string, perspOverride?: PerspectiveMode) => {
       const pMode = perspOverride ?? perspective;
-      const pool =
-        isFullStep &&
-        (modeVal === 'find' ||
-          modeVal === 'fading' ||
-          (modeVal === 'guided' && nextIdx >= PHASE1_COUNT))
-          ? ALL_SQUARES
-          : primaryRegion.squares;
+      const pool = isFullStep ? ALL_SQUARES : primaryRegion.squares;
       const sq = pickAdaptiveSquare(statsRef.current, prevSq, pool);
 
-      // Step 5: explicit W/B always flips immediately; Mix in Guided progresses a5-h8 (W) -> Full 64 (W) -> Full 64 (B)
+      // Step 9 (Full Board): explicit W/B flips immediately; Mix in Guided progresses 8 White -> 8 Black
       let nextOrient: Color = 'w';
       if (isFullStep) {
         if (pMode === 'w' || pMode === 'b') {
           nextOrient = pMode;
         } else if (modeVal === 'guided') {
-          nextOrient = nextIdx >= PHASE1_COUNT + 5 ? 'b' : 'w';
+          nextOrient = nextIdx >= PHASE1_COUNT ? 'b' : 'w';
         } else {
           nextOrient = Math.random() < 0.5 ? 'w' : 'b';
         }
@@ -434,9 +426,8 @@ export function BoardSliceDrill({
 
   const modeTabs: Array<[SubMode, string]> = isFullStep
     ? [
-        ['guided', 'Guided'],
-        ['color-map', 'a5–h8'],
-        ['find', 'Full 64'],
+        ['guided', 'White → Black'],
+        ['color-map', 'Color 64'],
         ['fading', 'Fade'],
       ]
     : [

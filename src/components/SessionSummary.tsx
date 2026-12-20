@@ -20,11 +20,13 @@ interface SessionSummaryProps {
 }
 
 function buildDriftRecommendation(record: SessionRecord): string {
+  const safeCode = DRILLS['safe-navigation'].stepCode;
+  const sprintCode = DRILLS['opening-sprint'].stepCode;
   if ((record.illegalAttempts ?? 0) >= 3) {
-    return 'Multiple illegal attempts suggest rays or blocked paths drifted — revisit Step 10 (Safe Path) or Step 13 (Opening Sprint).';
+    return `Multiple illegal attempts suggest rays or blocked paths drifted — revisit Step ${safeCode} (Safe Navigation) or Step ${sprintCode} (Opening Sprint).`;
   }
   if (record.firstPeekMove && record.firstPeekMove <= 8) {
-    return `Mental board drifted early (Move ${record.firstPeekMove}) — run Step 13 (Opening Sprint) to solidify moves 1–6.`;
+    return `Mental board drifted early (Move ${record.firstPeekMove}) — run Step ${sprintCode} (Opening Sprint) to solidify moves 1–6.`;
   }
   if ((record.peeksUsed ?? 0) >= 2) {
     return 'Try using Verbal Anchor or Query Piece before spending a full peek to keep your mental picture intact.';

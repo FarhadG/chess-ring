@@ -115,6 +115,10 @@ export function LogPage({
       s.drillId === 'q1-blind' ||
       s.drillId === 'q2-board' ||
       s.drillId === 'half-blind' ||
+      s.drillId === 'q3-board' ||
+      s.drillId === 'q3-blind' ||
+      s.drillId === 'q4-board' ||
+      s.drillId === 'upper-half-blind' ||
       s.drillId === 'full-board' ||
       s.drillId === 'full-blind' ||
       s.drillId === 'coords-guided' ||

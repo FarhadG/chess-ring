@@ -345,6 +345,10 @@ export function PathPage({
                                 Review due
                               </span>
                             )}
+                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                              {def.formatTag}
+                              {def.scopeLabel ? ` · ${def.scopeLabel}` : ''}
+                            </span>
                             {sideTag && (
                               <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
                                 <SidePip side={sideTag.pip} size={8} />

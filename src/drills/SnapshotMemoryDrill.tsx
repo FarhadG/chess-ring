@@ -8,6 +8,7 @@ import type {
   UserSettings,
   VisibilityMode,
 } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { boardMapFromFen, getPieceName } from '../engine/chessHelpers';
 import {
   generateSnapshotMemoryTask,
@@ -211,8 +212,12 @@ export function SnapshotMemoryDrill({
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
-        title="6-Piece Snapshots"
-        subtitle={!summary ? `Step 12 — Position ${posIndex + 1} of ${POSITIONS_PER_RUN}` : 'Step 12'}
+        title={DRILLS['snapshot-memory'].title}
+        subtitle={
+          !summary
+            ? `Step ${DRILLS['snapshot-memory'].stepCode} — Position ${posIndex + 1} of ${POSITIONS_PER_RUN}`
+            : `Step ${DRILLS['snapshot-memory'].stepCode}`
+        }
         progress={!summary ? posIndex / POSITIONS_PER_RUN : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}

@@ -19,11 +19,15 @@ export type VisibilityMode =
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DrillId =
-  // Stage 1: The Board (16 -> 32 -> 64, Board -> Blind spiral)
+  // Stage 1: The Board (all 4 quadrants + halves + full 64, Board -> Blind)
   | 'q1-board'
   | 'q1-blind'
   | 'q2-board'
   | 'half-blind'
+  | 'q3-board'
+  | 'q3-blind'
+  | 'q4-board'
+  | 'upper-half-blind'
   | 'full-board'
   | 'full-blind'
   // Stage 2: Piece Vision (Rook -> Bishop -> Knight -> Safe Rays)
@@ -81,10 +85,12 @@ export interface MasteryCriteria {
   description: string;
 }
 
+export type DrillFormatTag = 'Visual' | 'Audio' | 'Game';
+
 export interface DrillDefinition {
   id: DrillId;
   stage: StageId;
-  stepCode: string; // e.g. '1.1', '1.C', '6.4'
+  stepCode: string; // e.g. '1'..'23'
   order: number;
   isCapstone?: boolean;
   /** Single-rung milestones (Capstones & Ring 6 graduation rungs) don't need 3 separate tiers. */
@@ -92,6 +98,9 @@ export interface DrillDefinition {
   prerequisites: DrillId[];
   title: string;
   shortTitle: string;
+  formatTag: DrillFormatTag;
+  /** Optional compact scope cue (e.g. 'a1–d4', '1–2 moves', '33 plies'). */
+  scopeLabel?: string;
   summary: string;
   whyItMatters: string;
   tierLabels: [string, string, string];

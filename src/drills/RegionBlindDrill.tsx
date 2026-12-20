@@ -32,7 +32,12 @@ import { SessionSummary } from '../components/SessionSummary';
 import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
-type BlindSliceDrillId = 'q1-blind' | 'half-blind' | 'full-blind';
+type BlindSliceDrillId =
+  | 'q1-blind'
+  | 'half-blind'
+  | 'q3-blind'
+  | 'upper-half-blind'
+  | 'full-blind';
 type BlindSubMode = 'colors' | 'same-color' | 'diagonals' | 'ray-trace';
 
 interface RegionBlindDrillProps {
@@ -60,7 +65,15 @@ export function RegionBlindDrill({
 }: RegionBlindDrillProps) {
   const def = DRILLS[drillId];
   const regionId: BoardRegionId =
-    drillId === 'q1-blind' ? 'q1' : drillId === 'half-blind' ? 'lower-half' : 'full';
+    drillId === 'q1-blind'
+      ? 'q1'
+      : drillId === 'half-blind'
+        ? 'lower-half'
+        : drillId === 'q3-blind'
+          ? 'q3'
+          : drillId === 'upper-half-blind'
+            ? 'upper-half'
+            : 'full';
   const region = useMemo(() => getRegionInfo(regionId), [regionId]);
   const regionSet = useMemo(
     () => (regionId === 'full' ? null : new Set<string>(region.squares)),

@@ -10,6 +10,7 @@ import type {
   UserSettings,
   VisibilityMode,
 } from '../types/chess';
+import { DRILLS } from '../data/curriculum';
 import { getPieceName, pieceReachableSquares } from '../engine/chessHelpers';
 import {
   generateBinaryGeometryQuestion,
@@ -461,7 +462,7 @@ export function PathfinderDrill({
   }
 
   const displayVis: VisibilityMode = revealDanger ? 'normal' : effectiveVisibility;
-  const stepNum = isSafe ? '10' : '9';
+  const stepNum = DRILLS[mode].stepCode;
 
   const variantTabs: Array<[SubVariant, string]> = isSafe
     ? [
@@ -478,7 +479,7 @@ export function PathfinderDrill({
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
-        title={isSafe ? 'Safe Navigation (Hidden Enemy)' : 'Shortest Path'}
+        title={isSafe ? 'Safe Navigation' : 'Shortest Path'}
         subtitle={!summary ? `Step ${stepNum} — Round ${round + 1} of ${totalRounds}` : `Step ${stepNum}`}
         progress={!summary ? round / Math.max(1, totalRounds) : undefined}
         onBack={onBack}

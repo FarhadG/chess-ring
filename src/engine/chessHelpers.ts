@@ -356,7 +356,14 @@ export const QUADRANTS: Array<{
   { id: 'e5-h8', label: 'Top-right (e5–h8)', cornerDark: 'e5', cornerLight: 'h5', files: [4, 5, 6, 7], ranks: [4, 5, 6, 7] },
 ];
 
-export type BoardRegionId = 'q1' | 'q2' | 'lower-half' | 'upper-half' | 'full';
+export type BoardRegionId =
+  | 'q1'
+  | 'q2'
+  | 'lower-half'
+  | 'q3'
+  | 'q4'
+  | 'upper-half'
+  | 'full';
 
 export interface BoardRegionInfo {
   id: BoardRegionId;
@@ -370,7 +377,7 @@ export function getRegionInfo(regionId: BoardRegionId): BoardRegionInfo {
   if (regionId === 'q1') {
     return {
       id: 'q1',
-      label: 'Bottom-left quadrant',
+      label: 'Bottom-left corner',
       rangeLabel: 'a1–d4',
       squares: getQuadrantSquares('a1-d4'),
       anchorSquares: ['a1'],
@@ -379,7 +386,7 @@ export function getRegionInfo(regionId: BoardRegionId): BoardRegionInfo {
   if (regionId === 'q2') {
     return {
       id: 'q2',
-      label: 'Bottom-right quadrant',
+      label: 'Bottom-right corner',
       rangeLabel: 'e1–h4',
       squares: getQuadrantSquares('e1-h4'),
       anchorSquares: ['e1'],
@@ -388,16 +395,34 @@ export function getRegionInfo(regionId: BoardRegionId): BoardRegionInfo {
   if (regionId === 'lower-half') {
     return {
       id: 'lower-half',
-      label: 'White’s half (Q1 + Q2)',
+      label: 'Bottom half',
       rangeLabel: 'a1–h4',
       squares: [...getQuadrantSquares('a1-d4'), ...getQuadrantSquares('e1-h4')],
       anchorSquares: ['a1', 'e1'],
     };
   }
+  if (regionId === 'q3') {
+    return {
+      id: 'q3',
+      label: 'Top-left corner',
+      rangeLabel: 'a5–d8',
+      squares: getQuadrantSquares('a5-d8'),
+      anchorSquares: ['a5'],
+    };
+  }
+  if (regionId === 'q4') {
+    return {
+      id: 'q4',
+      label: 'Top-right corner',
+      rangeLabel: 'e5–h8',
+      squares: getQuadrantSquares('e5-h8'),
+      anchorSquares: ['e5'],
+    };
+  }
   if (regionId === 'upper-half') {
     return {
       id: 'upper-half',
-      label: 'Black’s half (Q3 + Q4)',
+      label: 'Top half',
       rangeLabel: 'a5–h8',
       squares: [...getQuadrantSquares('a5-d8'), ...getQuadrantSquares('e5-h8')],
       anchorSquares: ['a5', 'e5'],

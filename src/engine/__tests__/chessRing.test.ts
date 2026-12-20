@@ -224,27 +224,42 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
     }
   });
 
-  it('enforces the 23-step Slice -> Blind -> Expand progression, region scoping, and SRS boxes', () => {
+  it('enforces the 27-step 4-Quadrant -> Blind -> Expand progression, region scoping, and SRS boxes', () => {
     expect(STAGES).toHaveLength(6);
-    expect(DRILL_ORDER).toHaveLength(23);
+    expect(DRILL_ORDER).toHaveLength(27);
     expect(DRILL_ORDER[0]).toBe('q1-board');
     expect(DRILL_ORDER[1]).toBe('q1-blind');
     expect(DRILL_ORDER[2]).toBe('q2-board');
     expect(DRILL_ORDER[3]).toBe('half-blind');
-    expect(DRILL_ORDER[22]).toBe('blindfold-game');
+    expect(DRILL_ORDER[4]).toBe('q3-board');
+    expect(DRILL_ORDER[5]).toBe('q3-blind');
+    expect(DRILL_ORDER[6]).toBe('q4-board');
+    expect(DRILL_ORDER[7]).toBe('upper-half-blind');
+    expect(DRILL_ORDER[8]).toBe('full-board');
+    expect(DRILL_ORDER[9]).toBe('full-blind');
+    expect(DRILL_ORDER[26]).toBe('blindfold-game');
     expect(getNextStepId('q1-board')).toBe('q1-blind');
+    expect(getNextStepId('half-blind')).toBe('q3-board');
+    expect(getNextStepId('upper-half-blind')).toBe('full-board');
     expect(getNextStepId('blindfold-game')).toBeNull();
 
-    // Verify region slicing strictly constrains blind prompts to learned squares
+    // Verify region slicing strictly constrains blind prompts to learned squares (all 4 quadrants + halves)
     const q1 = getRegionInfo('q1');
-    const half = getRegionInfo('lower-half');
+    const q3 = getRegionInfo('q3');
+    const q4 = getRegionInfo('q4');
+    const lowerHalf = getRegionInfo('lower-half');
+    const upperHalf = getRegionInfo('upper-half');
     expect(q1.squares).toHaveLength(16);
-    expect(half.squares).toHaveLength(32);
+    expect(q3.squares).toHaveLength(16);
+    expect(q4.squares).toHaveLength(16);
+    expect(lowerHalf.squares).toHaveLength(32);
+    expect(upperHalf.squares).toHaveLength(32);
     for (let i = 0; i < 30; i++) {
-      const q1Prompt = generateBinaryGeometryQuestion('square-colors', {}, q1.squares);
-      expect(q1.squares).toContain(q1Prompt.squares[0]);
-      const halfPrompt = generateBinaryGeometryQuestion('square-colors', {}, half.squares);
-      expect(half.squares).toContain(halfPrompt.squares[0]);
+      expect(q1.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, q1.squares).squares[0]);
+      expect(q3.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, q3.squares).squares[0]);
+      expect(q4.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, q4.squares).squares[0]);
+      expect(lowerHalf.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, lowerHalf.squares).squares[0]);
+      expect(upperHalf.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, upperHalf.squares).squares[0]);
     }
 
     const dayMs = 24 * 60 * 60 * 1000;
