@@ -14,7 +14,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
-import { SegmentedTabs } from '../components/SegmentedTabs';
+import { ProgressionControl } from '../components/ProgressionControl';
 import { SessionSummary } from '../components/SessionSummary';
 
 type NotationSubMode = 'progressive' | 'labels' | 'no-labels' | 'blank';
@@ -169,6 +169,15 @@ export function BoardNotationDrill({
         ? 'No labels'
         : 'Almost-blank';
 
+  const stageStepBadge =
+    subMode === 'progressive'
+      ? activeStage === 'labels'
+        ? '1/3 · Labels on'
+        : activeStage === 'no-labels'
+          ? '2/3 · Labels hidden'
+          : '3/3 · Blank grid'
+      : stageLabel;
+
   const promptHint =
     activeStage === 'labels'
       ? 'Tap square (edge labels on)'
@@ -176,8 +185,7 @@ export function BoardNotationDrill({
         ? 'Tap square (labels hidden)'
         : 'Tap square on the blank grid';
 
-  const modeTabs: Array<{ id: NotationSubMode; label: string }> = [
-    { id: 'progressive', label: 'Progressive' },
+  const stageOptions: Array<{ id: 'labels' | 'no-labels' | 'blank'; label: string }> = [
     { id: 'labels', label: 'Labels' },
     { id: 'no-labels', label: 'No Labels' },
     { id: 'blank', label: 'Blank' },
@@ -187,7 +195,7 @@ export function BoardNotationDrill({
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
-        subtitle={!summary ? `Step ${def.stepCode} — ${stageLabel} · ${index + 1}/${totalPrompts}` : `Step ${def.stepCode}`}
+        subtitle={!summary ? `Step ${def.stepCode} — ${stageStepBadge} · ${index + 1}/${totalPrompts}` : `Step ${def.stepCode}`}
         progress={!summary ? index / totalPrompts : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
@@ -207,10 +215,12 @@ export function BoardNotationDrill({
       ) : (
         <DrillStage
           topBar={
-            <SegmentedTabs
-              options={modeTabs}
-              value={subMode}
-              onChange={(m) => resetSession(m)}
+            <ProgressionControl
+              isAuto={subMode === 'progressive'}
+              activeStageId={activeStage}
+              stages={stageOptions}
+              onSelectAuto={() => resetSession('progressive')}
+              onSelectStage={(stageId) => resetSession(stageId)}
             />
           }
           board={
@@ -237,8 +247,14 @@ export function BoardNotationDrill({
                       <span className="text-xs sm:text-sm font-semibold text-[var(--ink-primary)]">
                         {promptHint}
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
-                        {stageLabel}
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          subMode === 'progressive'
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {stageStepBadge}
                       </span>
                     </div>
                     <div className="h-4 flex items-center text-[11px] xl:text-xs text-[var(--ink-muted)] mt-0.5">

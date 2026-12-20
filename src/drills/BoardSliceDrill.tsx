@@ -27,13 +27,13 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
-import { SegmentedTabs } from '../components/SegmentedTabs';
+import { ProgressionControl } from '../components/ProgressionControl';
 import { SessionSummary } from '../components/SessionSummary';
 import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type SliceDrillId = 'q1-board' | 'q2-board' | 'q3-board' | 'q4-board' | 'full-board';
-type SubMode = 'guided' | 'trace' | 'blank' | 'paint';
+type SubMode = 'guided' | 'trace' | 'ghost' | 'blank' | 'paint';
 
 interface BoardSliceDrillProps {
   drillId: SliceDrillId;
@@ -120,9 +120,10 @@ export function BoardSliceDrill({
       return index < 12 ? 'find' : 'find-blank';
     }
     if (subMode === 'paint') return 'paint';
-    if (subMode === 'trace') return index < 6 ? 'trace-wireframe' : 'trace-ghost';
+    if (subMode === 'trace') return 'trace-wireframe';
+    if (subMode === 'ghost') return 'trace-ghost';
     if (subMode === 'blank') return 'blank-check';
-    // Guided quadrant ramp: 0..5 wireframe trace -> 6..10 almost-blank trace -> 11..14 pure blank check
+    // Auto quadrant ramp: 0..5 wireframe trace -> 6..10 almost-blank trace -> 11..14 pure blank check
     if (index < 6) return 'trace-wireframe';
     if (index < 11) return 'trace-ghost';
     return 'blank-check';
@@ -219,7 +220,8 @@ export function BoardSliceDrill({
         return nextIdx < 12 ? 'find' : 'find-blank';
       }
       if (modeVal === 'paint') return 'paint';
-      if (modeVal === 'trace') return nextIdx < 6 ? 'trace-wireframe' : 'trace-ghost';
+      if (modeVal === 'trace') return 'trace-wireframe';
+      if (modeVal === 'ghost') return 'trace-ghost';
       if (modeVal === 'blank') return 'blank-check';
       if (nextIdx < 6) return 'trace-wireframe';
       if (nextIdx < 11) return 'trace-ghost';
@@ -594,18 +596,15 @@ export function BoardSliceDrill({
     traceVisibleCount,
   ]);
 
-  const modeTabs: Array<[SubMode, string]> = isFullStep
-    ? [
-        ['guided', 'White → Black'],
-        ['trace', 'Trace 64'],
-        ['blank', 'Blank 64'],
-      ]
-    : [
-        ['guided', 'Progressive'],
-        ['trace', 'Trace'],
-        ['blank', 'Blank'],
-        ['paint', 'Paint'],
-      ];
+  const quadActiveStage: 'trace' | 'ghost' | 'blank' =
+    activeTask === 'trace-wireframe'
+      ? 'trace'
+      : activeTask === 'trace-ghost'
+        ? 'ghost'
+        : 'blank';
+
+  const fullActiveStage: 'w' | 'b' | 'blank' =
+    activeTask === 'find-blank' ? 'blank' : orientation === 'b' ? 'b' : 'w';
 
   const phaseLabel =
     activeTask === 'paint'
@@ -659,20 +658,54 @@ export function BoardSliceDrill({
       ) : (
         <DrillStage
           topBar={
-            <>
-              <SegmentedTabs
-                options={modeTabs.map(([id, label]) => ({ id, label }))}
-                value={subMode}
-                onChange={(m) => resetSession(m)}
-              />
-
-              {isFullStep && (
-                <SideSwitcher
-                  value={perspective}
-                  onChange={(p) => resetSession(subMode, p)}
+            isFullStep ? (
+              <>
+                <ProgressionControl
+                  isAuto={subMode === 'guided' && perspective === 'random'}
+                  activeStageId={fullActiveStage}
+                  stages={[
+                    { id: 'w', label: 'White' },
+                    { id: 'b', label: 'Black' },
+                    { id: 'blank', label: 'Blank' },
+                  ]}
+                  onSelectAuto={() => resetSession('guided', 'random')}
+                  onSelectStage={(stageId) => {
+                    if (stageId === 'blank') resetSession('blank', perspective);
+                    else resetSession('guided', stageId);
+                  }}
+                  extraMode={{
+                    id: 'trace',
+                    label: 'Trace',
+                    active: subMode === 'trace',
+                    onClick: () => resetSession('trace', perspective),
+                  }}
                 />
-              )}
-            </>
+                <div className="hidden sm:block">
+                  <SideSwitcher
+                    value={perspective}
+                    onChange={(p) => resetSession(subMode, p)}
+                  />
+                </div>
+              </>
+            ) : (
+              <ProgressionControl
+                isAuto={subMode === 'guided'}
+                activeStageId={quadActiveStage}
+                stages={[
+                  { id: 'trace', label: 'Trace' },
+                  { id: 'ghost', label: 'Ghost' },
+                  { id: 'blank', label: 'Blank' },
+                ]}
+                onSelectAuto={() => resetSession('guided')}
+                onSelectStage={(stageId) => resetSession(stageId)}
+                extraMode={{
+                  id: 'paint',
+                  label: 'Paint',
+                  active: subMode === 'paint',
+                  onClick: () => resetSession('paint'),
+                }}
+              />
+            )
           }
           board={
             <ChessBoard

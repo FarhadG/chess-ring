@@ -43,43 +43,46 @@
      class — never on drill type, phase, or feedback state — so Steps 1–23
      keep the exact same board size and position at any given resolution.
      ======================================================================= */
-  --stage-pad-x: 12px;
-  --stage-pad-y: 6px;
+  --stage-pad-x: 8px;
+  --stage-pad-y: 4px;
   --stage-topbar-h: 32px;
   --stage-gap: 6px;
   --stage-board-size: clamp(
-    200px,
-    min(calc(100vw - 24px), calc(100dvh - 384px)),
-    440px
+    240px,
+    min(calc(100vw - 16px), calc(100dvh - 318px)),
+    460px
   );
-  --stage-panel-width: min(calc(100vw - 24px), 440px);
-  --stage-content-width: var(--stage-panel-width);
+  --stage-panel-width: var(--stage-board-size);
+  --stage-content-width: var(--stage-board-size);
 }
 
 /* Tall mobile portrait (e.g. 390x844, 412x915, 430x932) */
 @media (max-width: 767px) and (min-height: 760px) {
   :root {
+    --stage-pad-x: 8px;
     --stage-pad-y: 8px;
     --stage-gap: 10px;
     --stage-board-size: clamp(
-      260px,
-      min(calc(100vw - 24px), calc(100dvh - 412px)),
-      440px
+      280px,
+      min(calc(100vw - 16px), calc(100dvh - 344px)),
+      460px
     );
+    --stage-panel-width: var(--stage-board-size);
+    --stage-content-width: var(--stage-board-size);
   }
 }
 
 /* Tablet portrait (e.g. iPad 768x1024, iPad Air 820x1180) */
 @media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
   :root {
-    --stage-pad-x: 24px;
-    --stage-pad-y: 12px;
+    --stage-pad-x: 20px;
+    --stage-pad-y: 10px;
     --stage-topbar-h: 36px;
-    --stage-gap: 14px;
+    --stage-gap: 12px;
     --stage-board-size: clamp(
-      340px,
-      min(calc(100vw - 48px), calc(100dvh - 456px)),
-      620px
+      380px,
+      min(calc(100vw - 40px), calc(100dvh - 380px)),
+      660px
     );
     --stage-panel-width: var(--stage-board-size);
     --stage-content-width: var(--stage-board-size);
@@ -128,14 +131,14 @@
 @media (min-width: 1024px) and (min-height: 561px) {
   :root {
     --stage-pad-x: 24px;
-    --stage-pad-y: 12px;
+    --stage-pad-y: 10px;
     --stage-topbar-h: 36px;
     --stage-gap: 28px;
     --stage-panel-width: 364px;
     --stage-board-size: clamp(
-      360px,
-      min(calc(100vw - 440px), calc(100dvh - 156px)),
-      680px
+      380px,
+      min(calc(100vw - 440px), calc(100dvh - 134px)),
+      720px
     );
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
@@ -147,14 +150,14 @@
 @media (min-width: 1440px) and (min-height: 561px) {
   :root {
     --stage-pad-x: 32px;
-    --stage-pad-y: 14px;
+    --stage-pad-y: 12px;
     --stage-topbar-h: 36px;
     --stage-gap: 32px;
     --stage-panel-width: 392px;
     --stage-board-size: clamp(
-      420px,
-      min(calc(100vw - 488px), calc(100dvh - 148px)),
-      740px
+      440px,
+      min(calc(100vw - 488px), calc(100dvh - 132px)),
+      780px
     );
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
@@ -166,14 +169,14 @@
 @media (min-width: 1800px) and (min-height: 561px) {
   :root {
     --stage-pad-x: 40px;
-    --stage-pad-y: 16px;
+    --stage-pad-y: 14px;
     --stage-topbar-h: 38px;
     --stage-gap: 36px;
     --stage-panel-width: 420px;
     --stage-board-size: clamp(
-      460px,
-      min(calc(100vw - 536px), calc(100dvh - 156px)),
-      820px
+      480px,
+      min(calc(100vw - 536px), calc(100dvh - 136px)),
+      860px
     );
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
