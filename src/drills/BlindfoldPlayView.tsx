@@ -8,7 +8,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
-  Volume2,
   X,
 } from 'lucide-react';
 import type {
@@ -1057,7 +1056,7 @@ export function BlindfoldPlayView({
                     onClick={() => void handleReplayLastTwo()}
                     className="shrink-0 inline-flex items-center gap-1 text-[11px] xl:text-xs px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
                   >
-                    <Volume2 className="w-3 h-3" />
+                    <RotateCcw className="w-3 h-3" />
                     Last 2
                   </button>
                 </div>

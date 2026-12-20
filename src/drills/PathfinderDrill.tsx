@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { Volume2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -719,10 +719,11 @@ export function PathfinderDrill({
                           settings.speechRate,
                         )
                       }
-                      className="w-7 h-7 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] text-[var(--ink-secondary)] cursor-pointer shrink-0"
-                      aria-label="Repeat prompt"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-secondary)] text-[11px] font-semibold cursor-pointer shrink-0"
+                      aria-label="Replay prompt"
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Replay</span>
                     </button>
                   </div>
 

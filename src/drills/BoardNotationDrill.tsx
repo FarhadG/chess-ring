@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { Volume2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   DrillId,
   SessionRecord,
@@ -256,10 +256,11 @@ export function BoardNotationDrill({
                 <button
                   type="button"
                   onClick={() => speakSq(targetSq)}
-                  aria-label="Speak square again"
-                  className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                  aria-label="Replay square audio"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] text-xs font-semibold cursor-pointer shrink-0"
                 >
-                  <Volume2 className="w-4 h-4" />
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Replay</span>
                 </button>
               </div>
             </div>

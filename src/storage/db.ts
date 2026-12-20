@@ -42,6 +42,7 @@ export function getTodayIso(): string {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   audioEnabled: true,
+  audioVolume: 1.6,
   soundEffectsEnabled: true,
   voiceInputEnabled: true,
   speechRate: 1.0,

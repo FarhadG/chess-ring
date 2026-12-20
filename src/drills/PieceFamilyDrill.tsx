@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { Volume2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -784,7 +784,7 @@ export function PieceFamilyDrill({
                       onClick={() => runWalkSequence(walkTask)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink-secondary)] px-2 py-0.5 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] cursor-pointer shrink-0"
                     >
-                      <Volume2 className="w-3 h-3" />
+                      <RotateCcw className="w-3 h-3" />
                       Replay
                     </button>
                   </div>

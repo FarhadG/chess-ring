@@ -193,6 +193,7 @@ export interface SessionRecord {
 
 export interface UserSettings {
   audioEnabled: boolean;
+  audioVolume?: number; // 0.2..2.5 gain boost (default 1.6)
   soundEffectsEnabled: boolean;
   voiceInputEnabled: boolean;
   speechRate: number;

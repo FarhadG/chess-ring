@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { Volume2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -753,10 +753,11 @@ export function BoardSliceDrill({
                   <button
                     type="button"
                     onClick={() => speakSq(targetSq)}
-                    aria-label="Speak square again"
-                    className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                    aria-label="Replay square audio"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] text-xs font-semibold cursor-pointer shrink-0"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Replay</span>
                   </button>
                 </div>
               </div>
@@ -828,10 +829,11 @@ export function BoardSliceDrill({
                       <button
                         type="button"
                         onClick={() => (isTraceFamily ? playTraceTask(traceTask) : speakSq(targetSq))}
-                        aria-label="Replay audio"
-                        className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer"
+                        aria-label="Replay prompt audio"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] text-[11px] font-semibold cursor-pointer"
                       >
-                        <Volume2 className="w-4 h-4" />
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Replay</span>
                       </button>
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
-import { Volume2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -496,8 +496,8 @@ export function RegionBlindDrill({
             onClick={() => speakCurrent(subMode, question, rayTask, traceTask)}
             className="inline-flex items-center gap-1.5 text-xs text-[#D7E2DC] px-3 py-1.5 rounded-lg bg-[#23322B] cursor-pointer"
           >
-            <Volume2 className="w-3.5 h-3.5 animate-audio-pulse" />
-            Repeat prompt
+            <RotateCcw className="w-3.5 h-3.5" />
+            Replay prompt
           </button>
           <span className="font-notation text-xs text-[#9EB0A5]">
             {correct}/{index} correct
@@ -736,10 +736,11 @@ export function RegionBlindDrill({
                   <button
                     type="button"
                     onClick={() => speakCurrent(subMode, question, rayTask, traceTask)}
-                    aria-label="Listen again"
-                    className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                    aria-label="Replay prompt audio"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] text-xs font-semibold cursor-pointer shrink-0"
                   >
-                    <Volume2 className="w-4 h-4 xl:w-5 xl:h-5" />
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Replay</span>
                   </button>
                 </div>
 

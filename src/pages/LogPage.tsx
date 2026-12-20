@@ -509,6 +509,35 @@ export function LogPage({
           <div className="flex items-center justify-between gap-3 py-2 border-b border-[var(--border-subtle)]">
             <div>
               <div className="text-[var(--ink-primary)]">
+                Audio volume ({Math.round((settings.audioVolume ?? 1.6) * 100)}%)
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                Boost up to 250% for mobile speakers
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.2}
+                max={2.5}
+                step={0.1}
+                value={settings.audioVolume ?? 1.6}
+                onChange={(e) => onUpdateSettings({ audioVolume: Number(e.target.value) })}
+                className="w-24 accent-[var(--accent-ring)]"
+              />
+              <button
+                type="button"
+                onClick={() => void soundEngine.speakSquare('e4', settings.speechRate)}
+                className="px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+              >
+                Test
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-2 border-b border-[var(--border-subtle)]">
+            <div>
+              <div className="text-[var(--ink-primary)]">
                 Speech pace ({settings.speechRate.toFixed(2)}×)
               </div>
               <div className="text-[11px] text-[var(--ink-muted)]">

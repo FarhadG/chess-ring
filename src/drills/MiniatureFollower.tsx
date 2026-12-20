@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { Compass, Eye, SkipForward, Volume2 } from 'lucide-react';
+import { Compass, Eye, RotateCcw, SkipForward } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -408,8 +408,8 @@ export function MiniatureFollower({
                         }
                         className="inline-flex items-center gap-1 text-[11px] xl:text-xs text-[var(--ink-secondary)] cursor-pointer"
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        Repeat
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Replay
                       </button>
                     )}
                     {ply > 0 && !boardVisible && (

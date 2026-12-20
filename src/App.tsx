@@ -31,6 +31,7 @@ import {
 import { Layout } from './components/Layout';
 import { PathPage } from './pages/PathPage';
 import { LogPage } from './pages/LogPage';
+import { soundEngine } from './audio/soundEngine';
 import { BoardNotationDrill } from './drills/BoardNotationDrill';
 import { BoardSliceDrill } from './drills/BoardSliceDrill';
 import { RegionBlindDrill } from './drills/RegionBlindDrill';
@@ -61,6 +62,9 @@ export function App() {
       loadSquareStats(),
     ]);
     setSettings(st);
+    if (st.audioVolume !== undefined) {
+      soundEngine.setVolume(st.audioVolume);
+    }
     setSessions(sess);
     setSquareStats(sq);
     setSavedActiveGame(loadActiveGame());
@@ -75,12 +79,28 @@ export function App() {
   }, [activeDrill, activeTab]);
 
   const handleUpdateSettings = useCallback((partial: Partial<UserSettings>) => {
+    if (partial.audioVolume !== undefined) {
+      soundEngine.setVolume(partial.audioVolume);
+    }
     setSettings((prev) => {
       const next = { ...prev, ...partial };
       void saveSettings(next);
       return next;
     });
   }, []);
+
+  useEffect(
+    () =>
+      soundEngine.subscribeVolume((vol) => {
+        setSettings((prev) => {
+          if (Math.abs((prev.audioVolume ?? 1.6) - vol) < 0.01) return prev;
+          const next = { ...prev, audioVolume: vol };
+          void saveSettings(next);
+          return next;
+        });
+      }),
+    [],
+  );
 
   const handleToggleAudio = useCallback(() => {
     handleUpdateSettings({ audioEnabled: !settings.audioEnabled });

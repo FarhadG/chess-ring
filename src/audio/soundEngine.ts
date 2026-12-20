@@ -15,14 +15,62 @@ const BREATH_BEFORE = new Set([
   'promotes_to_knight',
 ]);
 
+const VOLUME_STORAGE_KEY = 'chessring:audio-volume:v1';
+const DEFAULT_VOLUME = 1.6;
+const MIN_VOLUME = 0.2;
+const MAX_VOLUME = 2.5;
+
+function loadStoredVolume(): number {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_VOLUME;
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    if (!raw) return DEFAULT_VOLUME;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return DEFAULT_VOLUME;
+    return Math.max(MIN_VOLUME, Math.min(MAX_VOLUME, n));
+  } catch {
+    return DEFAULT_VOLUME;
+  }
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private volume = loadStoredVolume();
+  private volumeListeners = new Set<(v: number) => void>();
   private spriteBuffer: AudioBuffer | null = null;
   private manifest: SpriteManifest | null = null;
   private loadingPromise: Promise<boolean> | null = null;
   private activeSources: AudioBufferSourceNode[] = [];
   private activeTimers: number[] = [];
   private seqToken = 0;
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(next: number): void {
+    const clamped = Math.max(MIN_VOLUME, Math.min(MAX_VOLUME, Math.round(next * 20) / 20));
+    this.volume = clamped;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.015);
+    }
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped));
+      }
+    } catch {
+      // ignore
+    }
+    for (const fn of this.volumeListeners) fn(clamped);
+  }
+
+  subscribeVolume(listener: (v: number) => void): () => void {
+    this.volumeListeners.add(listener);
+    return () => {
+      this.volumeListeners.delete(listener);
+    };
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -33,11 +81,27 @@ class SoundEngine {
           .webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
+      const gain = this.ctx.createGain();
+      gain.gain.value = this.volume;
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -6;
+      comp.knee.value = 12;
+      comp.ratio.value = 8;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.15;
+      gain.connect(comp);
+      comp.connect(this.ctx.destination);
+      this.masterGain = gain;
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private getOutputNode(ctx: AudioContext): AudioNode {
+    if (this.masterGain) return this.masterGain;
+    return ctx.destination;
   }
 
   /** Preload the offline notation sprite once on first interaction. */
@@ -119,7 +183,7 @@ class SoundEngine {
       const src = ctx.createBufferSource();
       src.buffer = this.spriteBuffer;
       src.playbackRate.value = clampedRate;
-      src.connect(ctx.destination);
+      src.connect(this.getOutputNode(ctx));
       src.start(when, start, dur);
       this.activeSources.push(src);
       when += dur / clampedRate;
@@ -225,7 +289,7 @@ class SoundEngine {
       const src = ctx.createBufferSource();
       src.buffer = this.spriteBuffer;
       src.playbackRate.value = clampedRate;
-      src.connect(ctx.destination);
+      src.connect(this.getOutputNode(ctx));
       src.start(when, start, dur);
       this.activeSources.push(src);
       when += dur / clampedRate;
@@ -248,6 +312,7 @@ class SoundEngine {
       const utter = new SpeechSynthesisUtterance(text);
       // Browser TTS tends to sound rushed at 1.0; calm it slightly for visualization
       utter.rate = Math.max(0.7, Math.min(1.15, rate * 0.88));
+      utter.volume = Math.max(0.15, Math.min(1, this.volume));
       utter.lang = 'en-US';
       const voices = window.speechSynthesis.getVoices();
       const preferred = voices.find((v) =>
@@ -281,7 +346,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getOutputNode(ctx));
       osc.start(now + startOffset);
       osc.stop(now + startOffset + dur + 0.02);
     };

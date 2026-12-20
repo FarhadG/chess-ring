@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
-import { EyeOff, Lightbulb, SkipForward, Volume2 } from 'lucide-react';
+import { EyeOff, Lightbulb, RotateCcw, SkipForward } from 'lucide-react';
 import type {
   Color,
   DrillId,
@@ -467,7 +467,7 @@ export function BlindTacticsDrill({
                           className="text-[var(--accent-amber)] cursor-pointer shrink-0 ml-1"
                           aria-label="Repeat setup move"
                         >
-                          <Volume2 className="w-3.5 h-3.5" />
+                          <RotateCcw className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
