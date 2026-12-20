@@ -66,13 +66,13 @@ export function SanKeypad({
   };
 
   return (
-    <div className="san-keypad w-full bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl select-none">
-      {/* Draft display + quick match pills */}
+    <div className="san-keypad surface-card w-full rounded-2xl select-none">
+      {/* Draft display + integrated Play trigger */}
       <div className="san-keypad-draft flex items-center gap-1.5">
-        <div className="flex-1 flex items-center justify-between px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
+        <div className="flex-1 flex items-center justify-between px-3 py-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
           <span
-            className={`font-notation text-xs sm:text-sm font-medium truncate ${
-              draft ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'
+            className={`font-notation text-xs sm:text-sm font-semibold truncate ${
+              draft ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)] font-normal'
             }`}
           >
             {draft || placeholder || (mode === 'square' ? 'Tap file then rank' : 'Enter move (e.g. Nf3)')}
@@ -94,7 +94,7 @@ export function SanKeypad({
             type="button"
             disabled={!draft || disabled}
             onClick={handleSubmit}
-            className="px-3 py-1 rounded-lg font-medium text-xs sm:text-sm text-white bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+            className="px-3.5 py-1 rounded-xl font-semibold text-xs sm:text-sm text-white bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] disabled:opacity-40 flex items-center gap-1 shadow-[0_1px_0_rgba(0,0,0,0.2)] cursor-pointer"
           >
             <CornerDownLeft className="w-3.5 h-3.5" />
             Play
@@ -114,7 +114,7 @@ export function SanKeypad({
                 setDraft('');
                 onSubmit(san);
               }}
-              className="font-notation text-xs font-medium px-2 py-0.5 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border border-[#B9DFC9] hover:bg-[#D1EADF] cursor-pointer"
+              className="font-notation text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border border-[#B9DFC9] hover:bg-[#D1EADF] cursor-pointer"
             >
               {san}
             </button>
@@ -131,7 +131,7 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(p)}
-              className="san-keypad-key font-notation rounded-md font-semibold bg-[#EAF0EC] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+              className="san-keypad-key tactile-key font-notation rounded-lg font-bold !bg-[#EEF3EC] text-[var(--ink-primary)] cursor-pointer"
             >
               {p}
             </button>
@@ -140,7 +140,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('x')}
-            className="san-keypad-key font-notation rounded-md font-semibold bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] cursor-pointer"
+            className="san-keypad-key font-notation rounded-lg font-bold bg-[var(--accent-amber-soft)] border border-[#E7CFA6] text-[var(--accent-amber)] shadow-[0_1px_0_rgba(184,115,20,0.18)] cursor-pointer"
             title="Capture"
           >
             ×
@@ -149,7 +149,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O')}
-            className="san-keypad-key font-notation rounded-md font-medium !text-[11px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key tactile-key font-notation rounded-lg font-semibold !text-[10.5px] !bg-[#EEF3EC] text-[var(--ink-primary)] cursor-pointer"
             title="Castle kingside"
           >
             O-O
@@ -158,7 +158,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O-O')}
-            className="san-keypad-key font-notation rounded-md font-medium !text-[10px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key tactile-key font-notation rounded-lg font-semibold !text-[9.5px] !bg-[#EEF3EC] text-[var(--ink-primary)] cursor-pointer"
             title="Castle queenside"
           >
             O-O-O
@@ -176,10 +176,10 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(f)}
-              className={`san-keypad-key font-notation rounded-md font-semibold cursor-pointer transition-colors ${
+              className={`san-keypad-key font-notation rounded-lg font-semibold cursor-pointer ${
                 active
-                  ? 'bg-[var(--accent-ring)] text-white'
-                  : 'bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)]'
+                  ? 'bg-[var(--accent-ring)] text-white border border-[var(--accent-ring)] shadow-[0_1px_0_rgba(0,0,0,0.18)]'
+                  : 'tactile-key text-[var(--ink-primary)]'
               }`}
             >
               {f}
@@ -196,7 +196,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append(r)}
-            className="san-keypad-key font-notation rounded-md font-semibold bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key tactile-key font-notation rounded-lg font-semibold text-[var(--ink-primary)] cursor-pointer"
           >
             {r}
           </button>

@@ -1,25 +1,30 @@
 @import "tailwindcss";
 
 :root {
-  --surface-canvas: #f3f5f2;
+  --surface-canvas: #f2f4f0;
   --surface-panel: #ffffff;
-  --surface-subtle: #e9eee9;
-  --surface-dark: #18221d;
-  --surface-dark-elevated: #212f28;
-  --border-subtle: #d6dfd8;
-  --border-strong: #b7c6bc;
-  --ink-primary: #141c18;
-  --ink-secondary: #4d5e55;
-  --ink-muted: #6f8077;
-  --ink-on-dark: #f1f5f2;
+  --surface-subtle: #edf1eb;
+  --surface-well: #e3e8e0;
+  --surface-dark: #18211c;
+  --surface-dark-elevated: #212e27;
+  --border-subtle: #dbe2d9;
+  --border-strong: #c0cbc0;
+  --ink-primary: #161d19;
+  --ink-secondary: #4e5e54;
+  --ink-muted: #76867c;
+  --ink-on-dark: #f2f5f2;
   --ink-on-dark-muted: #9eb0a5;
-  --accent-ring: #1f6f50;
-  --accent-ring-hover: #18583f;
-  --accent-ring-soft: #e2f1ea;
+  --accent-ring: #24684b;
+  --accent-ring-hover: #1b533b;
+  --accent-ring-soft: #e3f2ea;
   --accent-amber: #b87314;
-  --accent-amber-soft: #f9eedc;
-  --accent-coral: #b83a2d;
-  --accent-coral-soft: #fbe9e7;
+  --accent-amber-soft: #fbf0dd;
+  --accent-coral: #c03d31;
+  --accent-coral-soft: #fceae8;
+
+  --shadow-card: 0 1px 2px rgba(20, 28, 22, 0.04), 0 4px 12px rgba(20, 28, 22, 0.03);
+  --shadow-key: 0 1px 0 rgba(20, 28, 22, 0.14);
+  --shadow-board: 0 2px 8px rgba(20, 28, 22, 0.14), 0 0 0 1px rgba(20, 28, 22, 0.08);
 
   /* Default Chess.com Green board colors */
   --sq-light: #eeeed2;
@@ -327,8 +332,38 @@ body {
 }
 
 .font-notation {
-  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.tactile-key {
+  background-color: var(--surface-panel);
+  border: 1px solid #d5ddd4;
+  box-shadow: var(--shadow-key);
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+.tactile-key:hover:not(:disabled) {
+  background-color: #f6f8f5;
+  border-color: #bcc8bb;
+}
+.tactile-key:active:not(:disabled) {
+  background-color: var(--surface-well);
+  box-shadow: none;
+}
+
+/* Hide thin scrollbars on horizontal pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Accessible focus ring */

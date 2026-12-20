@@ -21,10 +21,12 @@ import {
 } from './storage/db';
 import {
   computeAllDrillSrs,
+  computeSideBalance,
   computeStreakDays,
   DRILL_ORDER,
   getActiveStage,
   getDayNumber,
+  getRecommendedSide,
 } from './data/curriculum';
 import { Layout } from './components/Layout';
 import { PathPage } from './pages/PathPage';
@@ -256,6 +258,8 @@ export function App() {
           mode={activeDrill}
           settings={settings}
           resumeSnapshot={resumeSnapshot}
+          recommendedPerspective={getRecommendedSide(activeDrill, sessions)}
+          sidesMastered={srsMap[activeDrill]?.sidesMastered}
           onComplete={handleCompleteSession}
           onBack={back}
           onToggleAudio={handleToggleAudio}
@@ -269,6 +273,7 @@ export function App() {
   const dayNumber = getDayNumber(settings.startDateIso);
   const streakDays = computeStreakDays(sessions);
   const completedSteps = DRILL_ORDER.filter((id) => srsMap[id]?.mastered).length;
+  const sideBalance = computeSideBalance(sessions);
 
   return (
     <Layout
@@ -279,6 +284,8 @@ export function App() {
       totalSteps={DRILL_ORDER.length}
       dayNumber={dayNumber}
       streakDays={streakDays}
+      sessionsCount={sessions.length}
+      blackSharePct={sideBalance.blackSharePct}
       audioEnabled={settings.audioEnabled}
       onToggleAudio={handleToggleAudio}
     >

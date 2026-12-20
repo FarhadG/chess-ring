@@ -9,6 +9,7 @@ import {
   canKnightReachInTwoMoves,
   describeRelativeMove,
   findShortestPath,
+  flipFenSide,
   getCollidingSquares,
   getDiagonalBetween,
   getRegionInfo,
@@ -46,10 +47,12 @@ import {
   buildDailyRing,
   computeAllDrillSrs,
   computeRingMilestones,
+  computeSideBalance,
   DRILL_ORDER,
   getCurrentStepId,
   getDueReviews,
   getNextStepId,
+  getRecommendedSide,
   STAGES,
 } from '../../data/curriculum';
 import {
@@ -91,8 +94,21 @@ describe('ChessRing geometry helpers', () => {
 
     const relRook = describeRelativeMove('r', 'd4', 'd7');
     expect(relRook.label).toBe('3 squares up');
+    const relRookBlack = describeRelativeMove('r', 'd4', 'd7', 'b');
+    expect(relRookBlack.label).toBe('3 squares down');
     const relKnight = describeRelativeMove('n', 'g1', 'f3');
     expect(relKnight.label).toBe('up 2, left 1');
+    const relKnightBlack = describeRelativeMove('n', 'g8', 'f6', 'b');
+    expect(relKnightBlack.label).toBe('up 2, right 1');
+
+    // Mirroring a reduced-piece endgame FEN preserves legality for Black
+    const blackKR = flipFenSide('4k3/8/8/8/8/8/8/R3K3 w - - 0 1');
+    const cBlack = new Chess(blackKR);
+    expect(cBlack.turn()).toBe('b');
+    expect(cBlack.get('a8')).toEqual({ type: 'r', color: 'b' });
+    expect(cBlack.get('e8')).toEqual({ type: 'k', color: 'b' });
+    expect(cBlack.get('e1')).toEqual({ type: 'k', color: 'w' });
+    expect(cBlack.moves().length).toBeGreaterThan(10);
 
     const shared = getCollidingSquares(
       { type: 'n', square: 'b1' },
@@ -299,6 +315,21 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
     const milestones = computeRingMilestones([pass1, s6], '2026-12-19');
     expect(milestones[0].closed).toBe(true);
     expect(milestones[0].dayClosed).toBe(1);
+
+    // Smart perspective progression: White first -> Black after White pass -> Random after both
+    expect(getRecommendedSide('q1-board', [])).toBe('w');
+    expect(getRecommendedSide('opening-sprint', [])).toBe('w');
+    const passWhiteSprint: SessionRecord = {
+      ...mk('opening-sprint', 3, day1, 0.9, 2000),
+      perspective: 'w',
+    };
+    expect(getRecommendedSide('opening-sprint', [passWhiteSprint])).toBe('b');
+    const passBlackSprint: SessionRecord = {
+      ...mk('opening-sprint', 3, day2, 0.9, 2000),
+      perspective: 'b',
+    };
+    expect(getRecommendedSide('opening-sprint', [passWhiteSprint, passBlackSprint])).toBe('random');
+    expect(computeSideBalance([passWhiteSprint, passBlackSprint]).blackSharePct).toBe(50);
   });
 
   it('roundtrips clipboard sync codes cleanly', () => {

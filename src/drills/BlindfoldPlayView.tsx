@@ -15,6 +15,7 @@ import type {
   ActiveGameSnapshot,
   Color,
   DrillId,
+  PerspectiveMode,
   PieceType,
   SessionRecord,
   UserSettings,
@@ -22,6 +23,7 @@ import type {
 } from '../types/chess';
 import { DRILLS } from '../data/curriculum';
 import { MINI_GAME_SETUPS, type MiniGameSetup } from '../data/endgames';
+import { flipFenSide } from '../engine/chessHelpers';
 import { clearActiveGame, saveActiveGame } from '../storage/db';
 import { stockfishEngine } from '../engine/stockfishEngine';
 import {
@@ -35,7 +37,9 @@ import { ChessBoard, type BoardPiece } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 export type PlayDrillMode = ActiveGameSnapshot['mode'];
@@ -44,6 +48,8 @@ interface BlindfoldPlayViewProps {
   mode: PlayDrillMode;
   settings: UserSettings;
   resumeSnapshot?: ActiveGameSnapshot | null;
+  recommendedPerspective?: PerspectiveMode;
+  sidesMastered?: { w: boolean; b: boolean };
   onComplete: (record: SessionRecord) => void;
   onBack: () => void;
   onToggleAudio: () => void;
@@ -98,6 +104,8 @@ export function BlindfoldPlayView({
   mode,
   settings,
   resumeSnapshot = null,
+  recommendedPerspective = 'w',
+  sidesMastered,
   onComplete,
   onBack,
   onToggleAudio,
@@ -113,13 +121,18 @@ export function BlindfoldPlayView({
       (s) => s.id === (resuming && resumeSnapshot?.setupId ? resumeSnapshot.setupId : preset.setupId),
     ) ?? MINI_GAME_SETUPS[0];
 
+  const [sideChoice, setSideChoice] = useState<PerspectiveMode>(() =>
+    resuming && resumeSnapshot ? resumeSnapshot.playerColor : recommendedPerspective,
+  );
   const [selectedSetup, setSelectedSetup] = useState<MiniGameSetup>(initialSetup);
   const [visibility, setVisibility] = useState<VisibilityMode>(
     resuming && resumeSnapshot ? resumeSnapshot.visibility : preset.vis,
   );
-  const [playerColor, setPlayerColor] = useState<Color>(
-    resuming && resumeSnapshot ? resumeSnapshot.playerColor : 'w',
-  );
+  const [playerColor, setPlayerColor] = useState<Color>(() => {
+    if (resuming && resumeSnapshot) return resumeSnapshot.playerColor;
+    if (recommendedPerspective === 'random') return Math.random() < 0.5 ? 'w' : 'b';
+    return recommendedPerspective;
+  });
   const [botElo, setBotElo] = useState<number>(
     resuming && resumeSnapshot ? resumeSnapshot.botElo : preset.elo,
   );
@@ -139,7 +152,9 @@ export function BlindfoldPlayView({
   const initialFen = resuming && resumeSnapshot
     ? resumeSnapshot.fen
     : usesReducedSetup
-      ? initialSetup.fen
+      ? playerColor === 'b'
+        ? flipFenSide(initialSetup.fen)
+        : initialSetup.fen
       : new Chess().fen();
 
   const [fen, setFen] = useState<string>(initialFen);
@@ -196,7 +211,7 @@ export function BlindfoldPlayView({
         }
         c.load(resumeSnapshot.fen);
       } else if (usesReducedSetup) {
-        c.load(initialSetup.fen);
+        c.load(initialFen);
       }
       return c;
     })(),
@@ -322,6 +337,7 @@ export function BlindfoldPlayView({
         firstIllegalMove,
         botElo,
         visibilityMode: visibility,
+        perspective: playerColor,
         result,
         mistakeNotes,
         pgn: chessRef.current.pgn(),
@@ -340,6 +356,7 @@ export function BlindfoldPlayView({
       mode,
       onComplete,
       peeksUsed,
+      playerColor,
       visibility,
     ],
   );
@@ -432,7 +449,11 @@ export function BlindfoldPlayView({
       clearActiveGame();
       const chosenSetup = setupOverride ?? selectedSetup;
       const chosenColor = colorOverride ?? playerColor;
-      const startFen = usesReducedSetup ? chosenSetup.fen : new Chess().fen();
+      const startFen = usesReducedSetup
+        ? chosenColor === 'b'
+          ? flipFenSide(chosenSetup.fen)
+          : chosenSetup.fen
+        : new Chess().fen();
       const c = new Chess(startFen);
       chessRef.current = c;
       finishedRef.current = false;
@@ -462,6 +483,30 @@ export function BlindfoldPlayView({
     },
     [playerColor, selectedSetup, triggerBotMove, usesReducedSetup],
   );
+
+  // If the game starts with Stockfish to move (e.g. full game as Black), trigger opening reply
+  useEffect(() => {
+    if (!summary && chessRef.current.turn() !== playerColor) {
+      const id = window.setTimeout(() => void triggerBotMove(botElo, playerColor), 450);
+      return () => window.clearTimeout(id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSideChoiceChange = (nextChoice: PerspectiveMode) => {
+    setSideChoice(nextChoice);
+    const resolved: Color =
+      nextChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : nextChoice;
+    setPlayerColor(resolved);
+    startNewGame(selectedSetup, resolved, botElo);
+  };
+
+  const unmasteredSide: Color | null =
+    sidesMastered && sidesMastered.w && !sidesMastered.b
+      ? 'b'
+      : sidesMastered && !sidesMastered.w && sidesMastered.b
+        ? 'w'
+        : null;
 
   const applyPlayerMove = useCallback(
     (moveInput: string | { from: Square; to: Square; promotion?: string }) => {
@@ -656,26 +701,43 @@ export function BlindfoldPlayView({
         title={def.title}
         subtitle={
           !summary
-            ? `Step ${def.stepCode} · ${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Bot'} ${botElo} Elo · ${VIS_LABELS[visibility]}${targetMoves > 0 ? ` · Move ${Math.min(moveNum, targetMoves)}/${targetMoves}` : ''}`
+            ? `Step ${def.stepCode} — ${playerColor === 'w' ? 'White' : 'Black'} vs ${stockfishEngine.isUsingStockfish() ? 'Stockfish' : 'Bot'} ${botElo} (${VIS_LABELS[visibility]})${targetMoves > 0 ? ` · Move ${Math.min(moveNum, targetMoves)}/${targetMoves}` : ''}`
             : `Step ${def.stepCode}`
+        }
+        progress={
+          !summary && targetMoves > 0
+            ? Math.min(1, history.length / (targetMoves * 2))
+            : undefined
         }
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
         rightSlot={
           !summary ? (
-            <button
-              type="button"
-              onClick={() => setOptionsOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
-                optionsOpen
-                  ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Options</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => concludeGame('completed')}
+                title="End game and view report"
+                className="sm:hidden inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-full text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
+              >
+                <Flag className="w-3 h-3" />
+                End
+              </button>
+              <button
+                type="button"
+                onClick={() => setOptionsOpen((v) => !v)}
+                aria-label="Game options"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                  optionsOpen
+                    ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-primary)] hover:bg-[var(--surface-well)]'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Options</span>
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -685,16 +747,26 @@ export function BlindfoldPlayView({
           <SessionSummary
             drillId={mode}
             record={summary}
-            onRepeat={() => startNewGame()}
+            onRepeat={() => {
+              const nextColor =
+                sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : playerColor;
+              setPlayerColor(nextColor);
+              startNewGame(selectedSetup, nextColor, botElo);
+            }}
             onDone={onBack}
             onNextStep={onNextStep}
+            onPlayOppositeSide={(side) => {
+              setSideChoice(side);
+              setPlayerColor(side);
+              startNewGame(selectedSetup, side, botElo);
+            }}
           />
         </div>
       ) : (
         <DrillStage
           topBar={
             <>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {mode === 'mini-game' && (
                   <select
                     value={selectedSetup.id}
@@ -703,10 +775,10 @@ export function BlindfoldPlayView({
                       if (found) {
                         setSelectedSetup(found);
                         setBotElo(found.recommendedElo);
-                        startNewGame(found, 'w', found.recommendedElo);
+                        startNewGame(found, playerColor, found.recommendedElo);
                       }
                     }}
-                    className="max-w-[116px] sm:max-w-none truncate text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+                    className="hidden md:block text-xs font-semibold px-2.5 py-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
                   >
                     {MINI_GAME_SETUPS.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -716,43 +788,37 @@ export function BlindfoldPlayView({
                   </select>
                 )}
 
-                {(
-                  ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank'] as VisibilityMode[]
-                ).map((vis) => (
-                  <button
-                    key={vis}
-                    type="button"
-                    onClick={() => setVisibility(vis)}
-                    className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      visibility === vis
-                        ? 'bg-[var(--accent-ring)] text-white'
-                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {vis === 'colored-tokens'
-                      ? 'Tokens'
-                      : vis === 'neutral-tokens'
-                        ? 'Neutral'
-                        : vis === 'fade-out'
-                          ? 'Fade'
-                          : 'Blank'}
-                  </button>
-                ))}
+                <SegmentedTabs
+                  options={[
+                    { id: 'colored-tokens', label: 'Tokens' },
+                    { id: 'neutral-tokens', label: 'Neutral' },
+                    { id: 'fade-out', label: 'Fade' },
+                    { id: 'blank', label: 'Blank' },
+                  ]}
+                  value={visibility === 'normal' ? 'colored-tokens' : visibility}
+                  onChange={(vis) => setVisibility(vis as VisibilityMode)}
+                  ariaLabel="Piece visibility"
+                />
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <SideSwitcher
+                  value={sideChoice}
+                  onChange={handleSideChoiceChange}
+                  recommendedSide={unmasteredSide}
+                />
                 <button
                   type="button"
                   onClick={() => startNewGame()}
                   title="Restart game"
-                  className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                  className="hidden sm:flex w-7 h-7 rounded-full items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => concludeGame('completed')}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
                 >
                   <Flag className="w-3 h-3" />
                   End
@@ -763,6 +829,29 @@ export function BlindfoldPlayView({
           overlay={
             optionsOpen ? (
               <div className="absolute top-11 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[920px] z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                {mode === 'mini-game' && (
+                  <div className="md:hidden">
+                    <div className="font-medium text-[var(--ink-secondary)] mb-1">Endgame setup</div>
+                    <select
+                      value={selectedSetup.id}
+                      onChange={(e) => {
+                        const found = MINI_GAME_SETUPS.find((s) => s.id === e.target.value);
+                        if (found) {
+                          setSelectedSetup(found);
+                          setBotElo(found.recommendedElo);
+                          startNewGame(found, playerColor, found.recommendedElo);
+                        }
+                      }}
+                      className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--ink-primary)]"
+                    >
+                      {MINI_GAME_SETUPS.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
                     <span>Bot strength</span>
@@ -783,23 +872,20 @@ export function BlindfoldPlayView({
 
                 <div>
                   <div className="font-medium text-[var(--ink-secondary)] mb-1">Play as</div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1">
                     {(
                       [
                         ['w', 'White'],
                         ['b', 'Black'],
+                        ['random', 'Mix'],
                       ] as const
                     ).map(([c, label]) => (
                       <button
                         key={c}
                         type="button"
-                        disabled={usesReducedSetup && c === 'b'}
-                        onClick={() => {
-                          setPlayerColor(c);
-                          startNewGame(selectedSetup, c, botElo);
-                        }}
-                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer disabled:opacity-40 ${
-                          playerColor === c
+                        onClick={() => handleSideChoiceChange(c)}
+                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                          sideChoice === c
                             ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                             : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
                         }`}
@@ -880,6 +966,17 @@ export function BlindfoldPlayView({
                     </div>
                   )}
                 </div>
+
+                <div className="sm:hidden flex gap-2 pt-1 border-t border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => startNewGame()}
+                    className="flex-1 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] font-semibold text-[var(--ink-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Restart game
+                  </button>
+                </div>
               </div>
             ) : null
           }
@@ -908,7 +1005,7 @@ export function BlindfoldPlayView({
           }
           panel={
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-2.5 xl:p-3 space-y-1.5">
+              <div className="surface-card rounded-2xl p-2 sm:p-2.5 xl:p-3 space-y-1.5">
                 {/* Mobile: swap move strip for active message so panel height never overflows short screens */}
                 {(errorMessage || anchorMessage) && (
                   <div

@@ -1,4 +1,11 @@
 export type Color = 'w' | 'b';
+export type PerspectiveMode = 'w' | 'b' | 'random';
+export type PerspectivePolicy =
+  | 'white-only'
+  | 'intro-flip'
+  | 'guided-both'
+  | 'balanced-random'
+  | 'smart-game';
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type TierLevel = 1 | 2 | 3;
 
@@ -90,6 +97,7 @@ export interface DrillDefinition {
   tierLabels: [string, string, string];
   supportsAudioOnly: boolean;
   supportsVoice: boolean;
+  perspectivePolicy: PerspectivePolicy;
   estimatedMinutes: number;
   mastery: MasteryCriteria;
 }
@@ -128,6 +136,7 @@ export interface DrillSrsState {
   bestAvgMs: number | null;
   lastPracticedAt: number | null;
   practicedToday: boolean;
+  sidesMastered: { w: boolean; b: boolean };
   missingPrerequisites: DrillId[];
 }
 
@@ -166,6 +175,7 @@ export interface SessionRecord {
   firstIllegalMove?: number;
   botElo?: number;
   visibilityMode?: VisibilityMode;
+  perspective?: 'w' | 'b' | 'mixed';
   result?: 'win' | 'loss' | 'draw' | 'completed';
   mistakeNotes?: string[];
   pgn?: string;

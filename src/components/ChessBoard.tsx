@@ -83,9 +83,10 @@ export function ChessBoard({
 
   return (
     <div
-      className={`chess-board-container relative aspect-square rounded-[4px] overflow-hidden select-none touch-manipulation shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.16)] ${className}`}
+      className={`chess-board-container relative aspect-square rounded-[4px] overflow-hidden select-none touch-manipulation shrink-0 ${className}`}
       style={{
         backgroundColor: isBlank ? '#262421' : wireframe ? '#E4E7DE' : '#769656',
+        boxShadow: 'var(--shadow-board)',
       }}
       role="grid"
       aria-label="Chessboard"

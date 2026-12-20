@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
 import type {
+  Color,
   DrillId,
+  PerspectiveMode,
   PieceType,
   SessionRecord,
   UserSettings,
@@ -27,7 +29,9 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type PieceFamilyDrillId = 'rook-vision' | 'bishop-vision' | 'knight-vision';
@@ -60,6 +64,8 @@ export function PieceFamilyDrill({
   const isKnight = piece === 'n';
 
   const [subMode, setSubMode] = useState<FamilySubMode>('guided');
+  const [perspective, setPerspective] = useState<PerspectiveMode>('random');
+  const [roundOrient, setRoundOrient] = useState<Color>('w');
   const [round, setRound] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [attemptsTotal, setAttemptsTotal] = useState(0);
@@ -128,6 +134,20 @@ export function PieceFamilyDrill({
     timersRef.current = [];
   };
 
+  const resolveRoundOrient = useCallback(
+    (nextRoundIdx: number, modeVal: FamilySubMode, pMode: PerspectiveMode): Color => {
+      if (pMode === 'w' || pMode === 'b') return pMode;
+      // Guided progresses cleanly White -> Black in both phases (1W + 1B footprint, 2W + 2B walks)
+      if (modeVal === 'guided') {
+        if (nextRoundIdx === 0) return 'w';
+        if (nextRoundIdx === 1) return 'b';
+        return nextRoundIdx < 4 ? 'w' : 'b';
+      }
+      return Math.random() < 0.5 ? 'w' : 'b';
+    },
+    [],
+  );
+
   const conclude = useCallback(
     (attempts: number, right: number, msSum: number, notes: string[]) => {
       const rec: SessionRecord = {
@@ -141,12 +161,13 @@ export function PieceFamilyDrill({
         correct: right,
         accuracy: right / Math.max(1, attempts),
         avgResponseMs: Math.round(msSum / Math.max(1, attempts)),
+        perspective: perspective === 'random' ? 'mixed' : perspective,
         mistakeNotes: notes,
       };
       setSummary(rec);
       onComplete(rec);
     },
-    [drillId, onComplete],
+    [drillId, onComplete, perspective],
   );
 
   const runWalkSequence = useCallback(
@@ -184,10 +205,14 @@ export function PieceFamilyDrill({
   );
 
   const resetSession = useCallback(
-    (nextMode: FamilySubMode = 'guided') => {
+    (nextMode: FamilySubMode = 'guided', nextPersp?: PerspectiveMode) => {
+      const pMode = nextPersp ?? perspective;
+      const firstOrient = resolveRoundOrient(0, nextMode, pMode);
       clearTimers();
       void soundEngine.preload();
       setSubMode(nextMode);
+      if (nextPersp) setPerspective(nextPersp);
+      setRoundOrient(firstOrient);
       setSummary(null);
       setRound(0);
       setCorrect(0);
@@ -208,7 +233,7 @@ export function PieceFamilyDrill({
       setPaintTask(pTask);
 
       if (nextMode === 'walk') {
-        const w = generatePieceWalkTask(piece, 2);
+        const w = generatePieceWalkTask(piece, 2, firstOrient);
         setWalkTask(w);
         runWalkSequence(w);
       } else if (nextMode === 'check') {
@@ -239,7 +264,7 @@ export function PieceFamilyDrill({
         }
       }
     },
-    [piece, pieceName, runWalkSequence, settings.audioEnabled, settings.speechRate],
+    [perspective, piece, pieceName, resolveRoundOrient, runWalkSequence, settings.audioEnabled, settings.speechRate],
   );
 
   useEffect(() => {
@@ -276,14 +301,18 @@ export function PieceFamilyDrill({
         const id = window.setTimeout(() => {
           if (nextRound >= totalRounds) {
             conclude(nextAttempts, nextRight, nextMs, mistakes);
-          } else if (subMode === 'guided' && nextRound >= PAINT_PHASE_ROUNDS) {
-            const w = generatePieceWalkTask(piece, 2);
-            setWalkTask(w);
-            runWalkSequence(w);
           } else {
-            setPaintTask(generatePieceFootprintPaintTask(piece));
-            setPainted(new Set());
-            promptAtRef.current = Date.now();
+            const nextOrient = resolveRoundOrient(nextRound, subMode, perspective);
+            setRoundOrient(nextOrient);
+            if (subMode === 'guided' && nextRound >= PAINT_PHASE_ROUNDS) {
+              const w = generatePieceWalkTask(piece, 2, nextOrient);
+              setWalkTask(w);
+              runWalkSequence(w);
+            } else {
+              setPaintTask(generatePieceFootprintPaintTask(piece));
+              setPainted(new Set());
+              promptAtRef.current = Date.now();
+            }
           }
         }, 500);
         timersRef.current.push(id);
@@ -325,7 +354,9 @@ export function PieceFamilyDrill({
         if (nextRound >= totalRounds) {
           conclude(nextAttempts, nextRight, nextMs, nextMistakes);
         } else {
-          const w = generatePieceWalkTask(piece, 2);
+          const nextOrient = resolveRoundOrient(nextRound, subMode, perspective);
+          setRoundOrient(nextOrient);
+          const w = generatePieceWalkTask(piece, 2, nextOrient);
           setWalkTask(w);
           runWalkSequence(w);
         }
@@ -376,6 +407,7 @@ export function PieceFamilyDrill({
         if (nextRound >= totalRounds) {
           conclude(nextAttempts, nextRight, nextMs, nextMistakes);
         } else {
+          setRoundOrient(resolveRoundOrient(nextRound, subMode, perspective));
           const nextC = generateBlindAttackCheckTask(piece);
           setCheckTask(nextC);
           setCheckFeedback(null);
@@ -448,6 +480,7 @@ export function PieceFamilyDrill({
           if (nextRound >= totalRounds) {
             conclude(nextAttempts, nextRight, nextMs, nextMistakes);
           } else {
+            setRoundOrient(resolveRoundOrient(nextRound, subMode, perspective));
             const pt = generatePathfinderTask('shortest-path', piece, 0);
             setPathTask(pt);
             setPathSq(pt.start);
@@ -506,6 +539,7 @@ export function PieceFamilyDrill({
         if (nextRound >= totalRounds) {
           conclude(nextAttempts, nextRight, nextMs, nextMistakes);
         } else {
+          setRoundOrient(resolveRoundOrient(nextRound, subMode, perspective));
           const o = generateBinaryGeometryQuestion('two-knights', {});
           setOrbitQ(o);
           setOrbitFeedback(null);
@@ -595,9 +629,10 @@ export function PieceFamilyDrill({
         title={def.title}
         subtitle={
           !summary
-            ? `Step ${def.stepCode} · ${activeTask === 'paint' ? 'Board Footprint' : activeTask === 'walk' ? 'Blind Walk' : activeTask === 'shortest' ? 'Shortest Path' : 'Blind Check'} · ${Math.min(round + 1, totalRounds)}/${totalRounds}`
+            ? `Step ${def.stepCode} — ${activeTask === 'paint' ? 'Board Footprint' : activeTask === 'walk' ? 'Blind Walk' : activeTask === 'shortest' ? 'Shortest Path' : 'Blind Check'} (${Math.min(round + 1, totalRounds)}/${totalRounds})`
             : `Step ${def.stepCode}`
         }
+        progress={!summary ? round / Math.max(1, totalRounds) : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -616,42 +651,39 @@ export function PieceFamilyDrill({
       ) : (
         <DrillStage
           topBar={
-            <div className="flex items-center gap-1 shrink-0">
-              {modeTabs.map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => resetSession(m)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    subMode === m
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <>
+              <SegmentedTabs
+                options={modeTabs.map(([id, label]) => ({ id, label }))}
+                value={subMode}
+                onChange={(m) => resetSession(m)}
+              />
+              <SideSwitcher
+                value={perspective}
+                onChange={(p) => resetSession(subMode, p)}
+              />
+            </>
           }
           board={
             activeTask === 'paint' ? (
               <ChessBoard
                 wireframe
+                orientation={roundOrient}
                 revealedColorSquares={painted}
-                pieces={{ [paintTask.square]: { type: paintTask.piece, color: 'w' } }}
+                pieces={{ [paintTask.square]: { type: paintTask.piece, color: roundOrient } }}
                 showCoordinates
                 highlightSquares={paintHighlights}
                 onSquareClick={handlePaintTap}
               />
             ) : activeTask === 'walk' ? (
               <ChessBoard
+                orientation={roundOrient}
                 visibility={walkFeedback ? 'normal' : 'blank'}
                 showCoordinates={settings.showCoordinates}
                 pieces={
                   walkFeedback
-                    ? { [walkFeedback.expected]: { type: walkTask.piece, color: 'w' } }
+                    ? { [walkFeedback.expected]: { type: walkTask.piece, color: roundOrient } }
                     : revealedStep === 0
-                      ? { [walkTask.start]: { type: walkTask.piece, color: 'w' } }
+                      ? { [walkTask.start]: { type: walkTask.piece, color: roundOrient } }
                       : {}
                 }
                 highlightSquares={walkHighlights}
@@ -660,8 +692,9 @@ export function PieceFamilyDrill({
               />
             ) : activeTask === 'shortest' ? (
               <ChessBoard
+                orientation={roundOrient}
                 wireframe={!pathReveal}
-                pieces={{ [pathSq]: { type: pathTask.piece, color: 'w' } }}
+                pieces={{ [pathSq]: { type: pathTask.piece, color: roundOrient } }}
                 showCoordinates
                 selectedSquare={pathSq}
                 highlightSquares={{
@@ -676,11 +709,12 @@ export function PieceFamilyDrill({
               />
             ) : activeTask === 'check' ? (
               <ChessBoard
+                orientation={roundOrient}
                 hiddenSurface={!checkFeedback}
                 hiddenLabel={`Picture ${pieceName} on ${checkTask.from}`}
                 showCoordinates
                 interactive={false}
-                pieces={{ [checkTask.from]: { type: checkTask.piece, color: 'w' } }}
+                pieces={{ [checkTask.from]: { type: checkTask.piece, color: roundOrient } }}
                 highlightSquares={
                   checkFeedback
                     ? {
@@ -692,11 +726,12 @@ export function PieceFamilyDrill({
               />
             ) : (
               <ChessBoard
+                orientation={roundOrient}
                 hiddenSurface={!orbitFeedback}
                 hiddenLabel={`Picture 2 Knight hops from ${orbitQ.squares[0]}`}
                 showCoordinates
                 interactive={false}
-                pieces={{ [orbitQ.squares[0]]: { type: 'n', color: 'w' } }}
+                pieces={{ [orbitQ.squares[0]]: { type: 'n', color: roundOrient } }}
                 highlightSquares={
                   orbitFeedback
                     ? {
@@ -712,12 +747,15 @@ export function PieceFamilyDrill({
           }
           panel={
             activeTask === 'paint' ? (
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
-                    {paintTask.prompt}
+              <div className="surface-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                      {paintTask.prompt}
+                    </div>
+                    <OrientationChip orientation={roundOrient} compact />
                   </div>
-                  <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
+                  <div className="text-[11px] text-[var(--ink-secondary)]">
                     {paintMiss
                       ? `${pieceName} on ${paintTask.square} does not reach ${paintMiss}.`
                       : 'Board phase: lock in attack rays before going blind.'}
@@ -729,16 +767,19 @@ export function PieceFamilyDrill({
               </div>
             ) : activeTask === 'walk' ? (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-1.5">
+                <div className="surface-card rounded-2xl px-3.5 py-2.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                      {pieceName} starts on{' '}
-                      <strong className="font-notation text-[var(--accent-ring)]">{walkTask.start}</strong>
-                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+                        {pieceName} starts on{' '}
+                        <strong className="font-notation text-[var(--accent-ring)]">{walkTask.start}</strong>
+                      </span>
+                      <OrientationChip orientation={roundOrient} compact />
+                    </div>
                     <button
                       type="button"
                       onClick={() => runWalkSequence(walkTask)}
-                      className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)] px-2 py-0.5 rounded bg-[var(--surface-subtle)] cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink-secondary)] px-2 py-0.5 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] cursor-pointer shrink-0"
                     >
                       <Volume2 className="w-3 h-3" />
                       Replay
@@ -792,13 +833,16 @@ export function PieceFamilyDrill({
               </>
             ) : activeTask === 'shortest' ? (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-1">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[var(--ink-primary)]">
-                    <span>
-                      {pieceName}: <span className="font-notation text-[var(--accent-ring)]">{pathSq}</span> →{' '}
-                      <span className="font-notation text-[var(--accent-amber)]">{pathTask.target}</span>
-                    </span>
-                    <span className="text-[var(--ink-secondary)]">
+                <div className="surface-card rounded-2xl px-3.5 py-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span>
+                        {pieceName}: <span className="font-notation text-[var(--accent-ring)]">{pathSq}</span> →{' '}
+                        <span className="font-notation text-[var(--accent-amber)]">{pathTask.target}</span>
+                      </span>
+                      <OrientationChip orientation={roundOrient} compact />
+                    </div>
+                    <span className="text-[var(--ink-secondary)] shrink-0">
                       {pathVisited.length - 1}/{pathTask.optimalMoves} moves
                     </span>
                   </div>
@@ -816,19 +860,22 @@ export function PieceFamilyDrill({
               </>
             ) : activeTask === 'check' ? (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
-                  <p className="text-xs text-[var(--ink-secondary)] m-0">
-                    Can a <strong>{pieceName}</strong> on{' '}
-                    <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
-                    attack this square in 1 move?
-                  </p>
+                <div className="surface-card rounded-2xl px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-[var(--ink-secondary)] m-0">
+                      Can a <strong>{pieceName}</strong> on{' '}
+                      <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
+                      attack this square in 1 move?
+                    </p>
+                    <OrientationChip orientation={roundOrient} compact />
+                  </div>
                   <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {checkTask.from} → {checkTask.target}
                   </div>
                   <div className="h-9 flex items-center">
                     {checkFeedback ? (
                       <div
-                        className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                        className={`w-full rounded-xl px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
                           checkFeedback.ok
                             ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                             : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -848,7 +895,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(checkFeedback)}
                     onClick={() => submitCheck(false)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer transition-colors"
+                    className="py-3.5 rounded-2xl font-bold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] shadow-[0_2px_0_rgba(20,28,22,0.1)] active:shadow-none cursor-pointer transition-colors"
                   >
                     No
                   </button>
@@ -856,7 +903,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(checkFeedback)}
                     onClick={() => submitCheck(true)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer transition-colors"
+                    className="py-3.5 rounded-2xl font-bold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] shadow-[0_2px_0_#164430] active:shadow-none cursor-pointer transition-colors"
                   >
                     Yes
                   </button>
@@ -865,17 +912,20 @@ export function PieceFamilyDrill({
               </>
             ) : (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
-                  <p className="text-xs text-[var(--ink-secondary)] m-0">
-                    Can a Knight travel between these squares in 2 moves?
-                  </p>
+                <div className="surface-card rounded-2xl px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-[var(--ink-secondary)] m-0">
+                      Can a Knight travel between these squares in 2 moves?
+                    </p>
+                    <OrientationChip orientation={roundOrient} compact />
+                  </div>
                   <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {orbitQ.squares[0]} / {orbitQ.squares[1]}
                   </div>
                   <div className="h-9 flex items-center">
                     {orbitFeedback ? (
                       <div
-                        className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                        className={`w-full rounded-xl px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
                           orbitFeedback.ok
                             ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                             : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -895,7 +945,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(orbitFeedback)}
                     onClick={() => submitOrbit(false)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer transition-colors"
+                    className="py-3.5 rounded-2xl font-bold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] shadow-[0_2px_0_rgba(20,28,22,0.1)] active:shadow-none cursor-pointer transition-colors"
                   >
                     No
                   </button>
@@ -903,7 +953,7 @@ export function PieceFamilyDrill({
                     type="button"
                     disabled={Boolean(orbitFeedback)}
                     onClick={() => submitOrbit(true)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer transition-colors"
+                    className="py-3.5 rounded-2xl font-bold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] shadow-[0_2px_0_#164430] active:shadow-none cursor-pointer transition-colors"
                   >
                     Yes
                   </button>

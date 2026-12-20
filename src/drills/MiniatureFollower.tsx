@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { Compass, Eye, SkipForward, Volume2 } from 'lucide-react';
 import type {
+  Color,
   DrillId,
+  PerspectiveMode,
   SessionRecord,
   UserSettings,
 } from '../types/chess';
@@ -16,7 +18,9 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type MiniatureDrillId = 'short-miniatures' | 'mid-miniatures' | 'master-miniatures';
@@ -96,6 +100,9 @@ export function MiniatureFollower({
   const [sheetMode, setSheetMode] = useState<SheetMode>(
     drillId === 'short-miniatures' ? 'full' : 'last-2',
   );
+  const [perspective, setPerspective] = useState<PerspectiveMode>('random');
+  const activeOrientation: Color =
+    perspective === 'random' ? selectedGame.winningSide : perspective;
 
   const [ply, setPly] = useState(0);
   const [blindStreak, setBlindStreak] = useState(0);
@@ -165,12 +172,13 @@ export function MiniatureFollower({
         avgResponseMs: 3000,
         maxBlindPlies: finalMax,
         peeksUsed: finalPeeks,
+        perspective: activeOrientation,
         mistakeNotes: finalMistakes,
       };
       setSummary(rec);
       onComplete(rec);
     },
-    [drillId, onComplete],
+    [activeOrientation, drillId, onComplete],
   );
 
   const stepNextPly = useCallback(() => {
@@ -286,9 +294,10 @@ export function MiniatureFollower({
         title={def.title}
         subtitle={
           !summary
-            ? `Step ${def.stepCode} · ${selectedGame.title} · Ply ${ply}/${selectedGame.moves.length}`
+            ? `Step ${def.stepCode} — ${selectedGame.title} (${ply}/${selectedGame.moves.length} plies)`
             : `Step ${def.stepCode}`
         }
+        progress={!summary ? ply / Math.max(1, selectedGame.moves.length) : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -304,7 +313,7 @@ export function MiniatureFollower({
                   setSheetMode('audio-only');
                   resetGame(selectedGame);
                 }}
-                className="w-full py-2.5 px-4 rounded-xl border border-[var(--accent-ring)] bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] text-xs font-semibold cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-2xl border border-[var(--accent-ring)] bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] text-xs font-semibold cursor-pointer"
               >
                 Replay “{selectedGame.title}” Audio-Only (no move sheet)
               </button>
@@ -316,6 +325,10 @@ export function MiniatureFollower({
             onRepeat={() => resetGame(selectedGame)}
             onDone={onBack}
             onNextStep={onNextStep}
+            onPlayOppositeSide={(side) => {
+              setPerspective(side);
+              resetGame(selectedGame);
+            }}
           />
         </div>
       ) : (
@@ -328,41 +341,36 @@ export function MiniatureFollower({
                   const found = filteredGames.find((g) => g.id === e.target.value);
                   if (found) resetGame(found);
                 }}
-                className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] shrink-0"
+                className="max-w-[96px] sm:max-w-[200px] truncate text-xs font-semibold px-2 py-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] shrink-0"
               >
                 {filteredGames.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.title} ({g.moves.length}p)
+                    {g.title} ({g.winningSide === 'b' ? 'Black' : 'White'} · {g.moves.length}p)
                   </option>
                 ))}
               </select>
 
-              <div className="flex gap-1 shrink-0">
-                {(
-                  [
-                    ['full', 'Full'],
-                    ['last-2', 'Last 2'],
-                    ['audio-only', 'Audio'],
-                  ] as const
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setSheetMode(m)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                      sheetMode === m
-                        ? 'bg-[var(--accent-ring)] text-white'
-                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <SegmentedTabs
+                  options={[
+                    { id: 'full', label: 'Full' },
+                    { id: 'last-2', label: 'Last 2' },
+                    { id: 'audio-only', label: 'Audio' },
+                  ]}
+                  value={sheetMode}
+                  onChange={setSheetMode}
+                />
+                <SideSwitcher
+                  value={perspective}
+                  onChange={setPerspective}
+                  randomLabel="Auto"
+                />
               </div>
             </>
           }
           board={
             <ChessBoard
+              orientation={activeOrientation}
               pieces={boardMapFromFen(fen)}
               visibility={boardVisible ? 'normal' : 'blank'}
               showCoordinates={settings.showCoordinates}
@@ -383,11 +391,14 @@ export function MiniatureFollower({
           }
           panel={
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 sm:p-3 xl:p-4 space-y-1.5 sm:space-y-2">
+              <div className="surface-card rounded-2xl p-2.5 sm:p-3 xl:p-4 space-y-1.5 sm:space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] xl:text-xs font-medium text-[var(--ink-muted)] truncate">
-                    Ply {ply}/{selectedGame.moves.length} · {selectedGame.players}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] xl:text-xs font-medium text-[var(--ink-muted)] truncate">
+                      Ply {ply}/{selectedGame.moves.length}
+                    </span>
+                    <OrientationChip orientation={activeOrientation} compact />
+                  </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {ply > 0 && (
                       <button

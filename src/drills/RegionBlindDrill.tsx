@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import { Volume2 } from 'lucide-react';
 import type {
+  Color,
   DrillId,
+  PerspectiveMode,
   SessionRecord,
   SquareStat,
   UserSettings,
@@ -25,7 +27,9 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type BlindSliceDrillId = 'q1-blind' | 'half-blind' | 'full-blind';
@@ -63,9 +67,20 @@ export function RegionBlindDrill({
     [region.squares, regionId],
   );
 
+  const isFullBlind = drillId === 'full-blind';
   const [subMode, setSubMode] = useState<BlindSubMode>('colors');
+  const [perspective, setPerspective] = useState<PerspectiveMode>(() =>
+    isFullBlind ? 'random' : 'w',
+  );
+  const [orientation, setOrientation] = useState<Color>('w');
   const [eyesClosed, setEyesClosed] = useState(false);
   const [alwaysRevealBoard, setAlwaysRevealBoard] = useState(true);
+
+  const resolveOrient = useCallback(
+    (p: PerspectiveMode): Color =>
+      !isFullBlind ? 'w' : p === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : p,
+    [isFullBlind],
+  );
 
   const [question, setQuestion] = useState<BinaryGeometryQuestion>(() =>
     generateBinaryGeometryQuestion('square-colors', squareStats, region.squares),
@@ -112,9 +127,13 @@ export function RegionBlindDrill({
   );
 
   const resetSession = useCallback(
-    (nextMode: BlindSubMode = 'colors') => {
+    (nextMode: BlindSubMode = 'colors', nextPersp?: PerspectiveMode) => {
+      const pMode = nextPersp ?? (isFullBlind ? perspective : 'w');
+      const orient = resolveOrient(pMode);
       void soundEngine.preload();
       setSubMode(nextMode);
+      if (nextPersp) setPerspective(nextPersp);
+      setOrientation(orient);
       setSummary(null);
       setIndex(0);
       setCorrect(0);
@@ -125,16 +144,18 @@ export function RegionBlindDrill({
       startedAtRef.current = Date.now();
       promptAtRef.current = Date.now();
       const q = generateBinaryGeometryQuestion(promptTypeFor(nextMode), statsRef.current, region.squares);
-      const rTask = generateDiagonalRayTraceTask();
+      const rTask = generateDiagonalRayTraceTask(orient);
       setQuestion(q);
       setRayTask(rTask);
       speakCurrent(nextMode, q, rTask);
     },
-    [region.squares, speakCurrent],
+    [isFullBlind, perspective, region.squares, resolveOrient, speakCurrent],
   );
 
   useEffect(() => {
-    resetSession('colors');
+    const defaultPersp: PerspectiveMode = isFullBlind ? 'random' : 'w';
+    setPerspective(defaultPersp);
+    resetSession('colors', defaultPersp);
     return () => soundEngine.stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drillId]);
@@ -153,26 +174,29 @@ export function RegionBlindDrill({
           correct: nextCorrect,
           accuracy: nextCorrect / TOTAL,
           avgResponseMs: Math.round(nextMs / TOTAL),
+          perspective: !isFullBlind ? 'w' : perspective === 'random' ? 'mixed' : perspective,
           mistakeNotes: nextMistakes,
         };
         setSummary(rec);
         onComplete(rec);
         return;
       }
+      const nextOrient = resolveOrient(perspective);
       const nextQ = generateBinaryGeometryQuestion(
         promptTypeFor(subMode),
         statsRef.current,
         region.squares,
         prevSq,
       );
-      const nextR = generateDiagonalRayTraceTask();
+      const nextR = generateDiagonalRayTraceTask(nextOrient);
+      setOrientation(nextOrient);
       setQuestion(nextQ);
       setRayTask(nextR);
       setFeedback(null);
       promptAtRef.current = Date.now();
       speakCurrent(subMode, nextQ, nextR);
     },
-    [drillId, onComplete, region.squares, speakCurrent, subMode],
+    [drillId, isFullBlind, onComplete, perspective, region.squares, resolveOrient, speakCurrent, subMode],
   );
 
   const submitBinary = useCallback(
@@ -397,10 +421,10 @@ export function RegionBlindDrill({
   const modeTabs: Array<[BlindSubMode, string]> =
     drillId === 'full-blind'
       ? [
-          ['colors', 'Blind Colors'],
-          ['diagonals', 'Bishop Diagonals'],
-          ['ray-trace', 'Ray Trace'],
-          ['same-color', 'Compare 2'],
+          ['colors', 'Colors'],
+          ['diagonals', 'Diagonals'],
+          ['ray-trace', 'Ray'],
+          ['same-color', 'Pair'],
         ]
       : [
           ['colors', `Blind (${region.rangeLabel})`],
@@ -413,7 +437,8 @@ export function RegionBlindDrill({
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
-        subtitle={`Step ${def.stepCode} · ${region.rangeLabel} · ${index + 1} of ${TOTAL} · ${correct} correct`}
+        subtitle={`Step ${def.stepCode} — ${region.rangeLabel}, ${index + 1} of ${TOTAL}`}
+        progress={index / TOTAL}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -424,42 +449,41 @@ export function RegionBlindDrill({
       <DrillStage
         topBar={
           <>
-            <div className="flex items-center gap-1 shrink-0">
-              {modeTabs.map(([m, label]) => (
+            <SegmentedTabs
+              options={modeTabs.map(([id, label]) => ({ id, label }))}
+              value={subMode}
+              onChange={(m) => resetSession(m)}
+            />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isFullBlind && (
+                <SideSwitcher
+                  value={perspective}
+                  onChange={(p) => resetSession(subMode, p)}
+                />
+              )}
+
+              {subMode !== 'ray-trace' && (
                 <button
-                  key={m}
                   type="button"
-                  onClick={() => resetSession(m)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    subMode === m
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  onClick={() => setAlwaysRevealBoard((v) => !v)}
+                  className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-xl border cursor-pointer transition-colors ${
+                    alwaysRevealBoard
+                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
+                      : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
                   }`}
                 >
-                  {label}
+                  {alwaysRevealBoard ? 'Reveal: On' : 'Misses only'}
                 </button>
-              ))}
+              )}
             </div>
-
-            {subMode !== 'ray-trace' && (
-              <button
-                type="button"
-                onClick={() => setAlwaysRevealBoard((v) => !v)}
-                className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border cursor-pointer ${
-                  alwaysRevealBoard
-                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
-                    : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
-                }`}
-              >
-                {alwaysRevealBoard ? 'Board reveal: On' : 'Reveal: Misses'}
-              </button>
-            )}
           </>
         }
         board={
           subMode === 'ray-trace' ? (
             <ChessBoard
               wireframe
+              orientation={orientation}
               revealedColorSquares={feedback?.highlightRay ? new Set<string>(feedback.highlightRay) : null}
               showCoordinates
               highlightSquares={{
@@ -478,7 +502,12 @@ export function RegionBlindDrill({
           ) : (
             <ChessBoard
               hiddenSurface={!showRevealBoard}
-              hiddenLabel={`Picture ${region.rangeLabel} in your mind`}
+              hiddenLabel={
+                isFullBlind
+                  ? `Picture ${orientation === 'b' ? 'Black’s' : 'White’s'} board (${orientation === 'b' ? 'h8' : 'a1'} bottom-left)`
+                  : `Picture ${region.rangeLabel} in your mind`
+              }
+              orientation={orientation}
               activeRegion={regionSet}
               showCoordinates
               highlightSquares={revealHighlights}
@@ -488,15 +517,18 @@ export function RegionBlindDrill({
         }
         panel={
           subMode === 'ray-trace' ? (
-            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3.5 space-y-2">
-              <p className="text-xs sm:text-sm text-[var(--ink-primary)] m-0 leading-snug">
-                From <strong className="font-notation text-base text-[var(--accent-ring)]">{rayTask.source}</strong>, trace{' '}
-                <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the board-edge square.
-              </p>
+            <div className="surface-card rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs sm:text-sm text-[var(--ink-primary)] m-0 leading-snug">
+                  From <strong className="font-notation text-base text-[var(--accent-ring)]">{rayTask.source}</strong>, trace{' '}
+                  <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the edge square.
+                </p>
+                {isFullBlind && <OrientationChip orientation={orientation} compact />}
+              </div>
               <div className="h-9 flex items-center">
                 {feedback ? (
                   <div
-                    className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                    className={`w-full rounded-xl px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
                       feedback.ok
                         ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                         : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -513,10 +545,13 @@ export function RegionBlindDrill({
             </div>
           ) : (
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 xl:p-5 space-y-2 xl:space-y-3">
+              <div className="surface-card rounded-2xl px-4 py-3 xl:p-5 space-y-2 xl:space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] xl:text-xs text-[var(--ink-secondary)] m-0">{promptLead}</p>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-[11px] xl:text-xs text-[var(--ink-secondary)] m-0">{promptLead}</p>
+                      {isFullBlind && <OrientationChip orientation={orientation} compact />}
+                    </div>
                     <div className="font-notation text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
                       {question.squares.length === 1
                         ? question.squares[0]
@@ -527,7 +562,7 @@ export function RegionBlindDrill({
                     type="button"
                     onClick={() => speakCurrent(subMode, question, rayTask)}
                     aria-label="Listen again"
-                    className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                    className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
                   >
                     <Volume2 className="w-4 h-4 xl:w-5 xl:h-5" />
                   </button>
@@ -536,7 +571,7 @@ export function RegionBlindDrill({
                 <div className="h-10 xl:h-11 flex items-center">
                   {feedback ? (
                     <div
-                      className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                      className={`w-full rounded-xl px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
                         feedback.ok
                           ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                           : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -560,14 +595,14 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(false)}
-                  className={`py-3 sm:py-3.5 xl:py-4 rounded-xl font-semibold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
+                  className={`py-3 sm:py-3.5 xl:py-4 rounded-2xl font-bold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
-                      ? 'bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636]'
-                      : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
+                      ? 'bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] shadow-[0_2px_0_#3B5029] active:shadow-none'
+                      : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)] shadow-[0_2px_0_rgba(20,28,22,0.1)] active:shadow-none'
                   }`}
                 >
                   {isColorMode && (
-                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/40 inline-block" />
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/45 inline-block" />
                   )}
                   {leftLabel}
                 </button>
@@ -575,14 +610,14 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(true)}
-                  className={`py-3 sm:py-3.5 xl:py-4 rounded-xl font-semibold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
+                  className={`py-3 sm:py-3.5 xl:py-4 rounded-2xl font-bold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
-                      ? 'bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4]'
-                      : 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)]'
+                      ? 'bg-[#EEEED2] text-[#2B3B1E] border-[#CBCBA7] hover:bg-[#E5E5C5] shadow-[0_2px_0_#BCBC98] active:shadow-none'
+                      : 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] shadow-[0_2px_0_#164430] active:shadow-none'
                   }`}
                 >
                   {isColorMode && (
-                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/60 inline-block" />
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/70 inline-block" />
                   )}
                   {rightLabel}
                 </button>

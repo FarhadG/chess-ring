@@ -308,6 +308,32 @@ export function boardMapFromFen(
   return map;
 }
 
+/**
+ * Mirrors a FEN vertically (ranks 1 <-> 8) and swaps piece colors + side to move,
+ * allowing reduced-piece endgames to be played natively from Black's seat.
+ */
+export function flipFenSide(fen: string): string {
+  const parts = fen.trim().split(/\s+/);
+  if (parts.length < 2) return fen;
+  const mirroredRows = parts[0]
+    .split('/')
+    .reverse()
+    .map((row) =>
+      row.replace(/[a-zA-Z]/g, (ch) =>
+        ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase(),
+      ),
+    )
+    .join('/');
+  const nextTurn = parts[1] === 'w' ? 'b' : 'w';
+  const rest = parts.slice(2);
+  if (rest.length > 0 && rest[0] !== '-') {
+    rest[0] = rest[0].replace(/[a-zA-Z]/g, (ch) =>
+      ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase(),
+    );
+  }
+  return [mirroredRows, nextTurn, ...rest].join(' ');
+}
+
 export function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
@@ -562,16 +588,22 @@ export interface RelativeMoveCue {
   clipKeys: string[]; // offline Neural TTS clip keys
 }
 
-/** Describe a legal single-piece move using relative directions (never revealing the destination square). */
+/**
+ * Describe a legal single-piece move using relative directions from the active chair's viewpoint
+ * (never revealing the destination square). When orientation === 'b', "up" moves toward rank 1
+ * and "right" moves toward file a, matching the flipped board.
+ */
 export function describeRelativeMove(
   piece: PieceType,
   from: Square,
   to: Square,
+  orientation: Color = 'w',
 ): RelativeMoveCue {
   const a = squareToCoords(from);
   const b = squareToCoords(to);
-  const df = b.file - a.file;
-  const dr = b.rank - a.rank;
+  const sign = orientation === 'w' ? 1 : -1;
+  const df = (b.file - a.file) * sign;
+  const dr = (b.rank - a.rank) * sign;
 
   if (piece === 'n') {
     const vDir = dr > 0 ? 'up' : 'down';

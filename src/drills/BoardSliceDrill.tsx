@@ -4,6 +4,7 @@ import { Volume2 } from 'lucide-react';
 import type {
   Color,
   DrillId,
+  PerspectiveMode,
   SessionRecord,
   SquareStat,
   UserSettings,
@@ -22,7 +23,9 @@ import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type SliceDrillId = 'q1-board' | 'q2-board' | 'full-board';
@@ -69,7 +72,9 @@ export function BoardSliceDrill({
   );
 
   const [subMode, setSubMode] = useState<SubMode>('guided');
-  const [perspective, setPerspective] = useState<'w' | 'b' | 'random'>('w');
+  const [perspective, setPerspective] = useState<PerspectiveMode>(() =>
+    isFullStep ? 'random' : 'w',
+  );
   const [orientation, setOrientation] = useState<Color>('w');
 
   const [index, setIndex] = useState(0);
@@ -145,7 +150,8 @@ export function BoardSliceDrill({
   );
 
   const pickNextFor = useCallback(
-    (nextIdx: number, modeVal: SubMode, prevSq?: string) => {
+    (nextIdx: number, modeVal: SubMode, prevSq?: string, perspOverride?: PerspectiveMode) => {
+      const pMode = perspOverride ?? perspective;
       const pool =
         isFullStep &&
         (modeVal === 'find' ||
@@ -154,14 +160,19 @@ export function BoardSliceDrill({
           ? ALL_SQUARES
           : primaryRegion.squares;
       const sq = pickAdaptiveSquare(statsRef.current, prevSq, pool);
-      const nextOrient: Color =
-        isFullStep && (modeVal === 'find' || (modeVal === 'guided' && nextIdx >= PHASE1_COUNT))
-          ? perspective === 'random'
-            ? Math.random() < 0.5
-              ? 'w'
-              : 'b'
-            : perspective
-          : 'w';
+
+      // Step 5: explicit W/B always flips immediately; Mix in Guided progresses a5-h8 (W) -> Full 64 (W) -> Full 64 (B)
+      let nextOrient: Color = 'w';
+      if (isFullStep) {
+        if (pMode === 'w' || pMode === 'b') {
+          nextOrient = pMode;
+        } else if (modeVal === 'guided') {
+          nextOrient = nextIdx >= PHASE1_COUNT + 5 ? 'b' : 'w';
+        } else {
+          nextOrient = Math.random() < 0.5 ? 'w' : 'b';
+        }
+      }
+
       setOrientation(nextOrient);
       setTargetSq(sq);
       setFindFlash({});
@@ -173,9 +184,11 @@ export function BoardSliceDrill({
   );
 
   const resetSession = useCallback(
-    (nextMode: SubMode = subMode) => {
+    (nextMode: SubMode = subMode, nextPersp?: PerspectiveMode) => {
+      const pMode = nextPersp ?? (isFullStep ? perspective : 'w');
       void soundEngine.preload();
       setSubMode(nextMode);
+      if (nextPersp) setPerspective(nextPersp);
       setSummary(null);
       setIndex(0);
       setCorrect(0);
@@ -191,20 +204,27 @@ export function BoardSliceDrill({
       startedAtRef.current = Date.now();
       promptAtRef.current = Date.now();
       if (nextMode !== 'paint') {
-        pickNextFor(0, nextMode);
+        pickNextFor(0, nextMode, undefined, pMode);
       }
     },
-    [pickNextFor, subMode],
+    [isFullStep, perspective, pickNextFor, subMode],
   );
 
   useEffect(() => {
-    resetSession('guided');
+    const defaultPersp: PerspectiveMode = isFullStep ? 'random' : 'w';
+    setPerspective(defaultPersp);
+    resetSession('guided', defaultPersp);
     return () => soundEngine.stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drillId]);
 
   const finishSession = useCallback(
     (attempts: number, right: number, msSum: number, notes: string[]) => {
+      const recordedPersp: 'w' | 'b' | 'mixed' = !isFullStep
+        ? 'w'
+        : perspective === 'random' || subMode === 'guided'
+          ? 'mixed'
+          : perspective;
       const rec: SessionRecord = {
         id: crypto.randomUUID(),
         drillId,
@@ -216,12 +236,13 @@ export function BoardSliceDrill({
         correct: right,
         accuracy: right / Math.max(1, attempts),
         avgResponseMs: Math.round(msSum / Math.max(1, attempts)),
+        perspective: recordedPersp,
         mistakeNotes: notes,
       };
       setSummary(rec);
       onComplete(rec);
     },
-    [drillId, onComplete],
+    [drillId, isFullStep, onComplete, perspective, subMode],
   );
 
   const handleFindClick = (sq: Square) => {
@@ -414,13 +435,13 @@ export function BoardSliceDrill({
   const modeTabs: Array<[SubMode, string]> = isFullStep
     ? [
         ['guided', 'Guided'],
-        ['color-map', 'a5–h8 Color'],
-        ['find', 'Full 64 (No Labels)'],
-        ['fading', 'Fading Grid'],
+        ['color-map', 'a5–h8'],
+        ['find', 'Full 64'],
+        ['fading', 'Fade'],
       ]
     : [
         ['guided', 'Find → Color'],
-        ['find', 'Find Only'],
+        ['find', 'Find'],
         ['color-map', 'Color Map'],
         ['paint', 'Paint Dark'],
       ];
@@ -432,11 +453,17 @@ export function BoardSliceDrill({
         ? `Find square · ${index + 1}/${totalPrompts}`
         : `Color map · ${index + 1}/${totalPrompts}`;
 
+  const progressRatio =
+    activeTask === 'paint'
+      ? paintedDark.size / Math.max(1, darkTargets.length)
+      : index / Math.max(1, totalPrompts);
+
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
-        subtitle={!summary ? `Step ${def.stepCode} · ${phaseLabel}` : `Step ${def.stepCode}`}
+        subtitle={!summary ? `Step ${def.stepCode} — ${phaseLabel}` : `Step ${def.stepCode}`}
+        progress={!summary ? progressRatio : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -456,49 +483,17 @@ export function BoardSliceDrill({
         <DrillStage
           topBar={
             <>
-              <div className="flex items-center gap-1 shrink-0">
-                {modeTabs.map(([m, label]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => resetSession(m)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      subMode === m
-                        ? 'bg-[var(--accent-ring)] text-white'
-                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                options={modeTabs.map(([id, label]) => ({ id, label }))}
+                value={subMode}
+                onChange={(m) => resetSession(m)}
+              />
 
-              {isFullStep && activeTask === 'find' && (
-                <div className="flex items-center gap-1 shrink-0">
-                  {(
-                    [
-                      ['w', 'W'],
-                      ['b', 'B'],
-                      ['random', 'Mix'],
-                    ] as const
-                  ).map(([p, label]) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => {
-                        setPerspective(p);
-                        setOrientation(p === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : p);
-                      }}
-                      className={`px-2 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                        perspective === p
-                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'text-[var(--ink-muted)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              {isFullStep && (
+                <SideSwitcher
+                  value={perspective}
+                  onChange={(p) => resetSession(subMode, p)}
+                />
               )}
             </>
           }
@@ -508,7 +503,7 @@ export function BoardSliceDrill({
               gridOpacity={gridOpacity}
               activeRegion={activeRegionOverlay}
               revealedColorSquares={activeTask === 'find' ? null : revealedColorSquares}
-              orientation={activeTask === 'find' ? orientation : 'w'}
+              orientation={orientation}
               showCoordinates={showEdgeCoords}
               highlightSquares={boardHighlights}
               onSquareClick={
@@ -523,12 +518,12 @@ export function BoardSliceDrill({
           }
           panel={
             activeTask === 'paint' ? (
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="surface-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-[var(--ink-primary)]">
+                  <div className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
                     Tap all {darkTargets.length} dark squares in {primaryRegion.rangeLabel}
                   </div>
-                  <div className="text-[11px] text-[var(--ink-secondary)]">
+                  <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
                     {paintMissSq
                       ? `${paintMissSq} is light — try the alternating squares.`
                       : `Start dark at ${primaryRegion.anchorSquares.join(', ')}.`}
@@ -539,55 +534,63 @@ export function BoardSliceDrill({
                 </div>
               </div>
             ) : activeTask === 'find' ? (
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
-                    {targetSq}
-                  </div>
-                  <div>
-                    <div className="text-xs font-medium text-[var(--ink-secondary)]">
-                      Tap on board ({isFullStep ? 'no labels' : primaryRegion.rangeLabel})
+              <div className="surface-card rounded-2xl px-4 py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
+                      {targetSq}
                     </div>
-                    <div className="h-4 flex items-center text-[11px] text-[var(--ink-muted)] mt-0.5">
-                      {colorEcho ? (
-                        <span className="flex items-center gap-1.5">
-                          <span
-                            className="w-2.5 h-2.5 rounded-xs border border-black/25 inline-block"
-                            style={{
-                              backgroundColor:
-                                colorEcho.color === 'light' ? 'var(--sq-light)' : 'var(--sq-dark)',
-                            }}
-                          />
-                          <span>
-                            {colorEcho.sq} is <strong>{colorEcho.color}</strong>
-                          </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-semibold text-[var(--ink-primary)]">
+                          Tap square ({isFullStep ? 'no labels' : primaryRegion.rangeLabel})
                         </span>
-                      ) : (
-                        <span>Score {correct}/{index}</span>
-                      )}
+                        {isFullStep && <OrientationChip orientation={orientation} compact />}
+                      </div>
+                      <div className="h-4 flex items-center text-[11px] text-[var(--ink-muted)] mt-0.5">
+                        {colorEcho ? (
+                          <span className="flex items-center gap-1.5">
+                            <span
+                              className="w-2.5 h-2.5 rounded-xs border border-black/25 inline-block"
+                              style={{
+                                backgroundColor:
+                                  colorEcho.color === 'light' ? 'var(--sq-light)' : 'var(--sq-dark)',
+                              }}
+                            />
+                            <span>
+                              {colorEcho.sq} is <strong>{colorEcho.color}</strong>
+                            </span>
+                          </span>
+                        ) : (
+                          <span>Score {correct}/{index}</span>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => speakSq(targetSq)}
+                    aria-label="Speak square again"
+                    className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => speakSq(targetSq)}
-                  aria-label="Speak square again"
-                  className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
               </div>
             ) : (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 xl:p-4 space-y-1.5 xl:space-y-2.5">
+                <div className="surface-card rounded-2xl px-3.5 py-2.5 xl:p-4 space-y-1.5 xl:space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                         {targetSq}
                       </span>
-                      <div className="text-xs xl:text-sm text-[var(--ink-secondary)] leading-tight">
-                        <div className="font-medium text-[var(--ink-primary)]">Dark or Light?</div>
-                        <div className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
+                      <div className="text-xs xl:text-sm text-[var(--ink-secondary)] leading-tight min-w-0">
+                        <div className="font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
+                          <span>Dark or Light?</span>
+                          {isFullStep && <OrientationChip orientation={orientation} compact />}
+                        </div>
+                        <div className="text-[11px] xl:text-xs text-[var(--ink-muted)] mt-0.5">
                           {subMode === 'fading'
                             ? `Grid ${Math.round(gridOpacity * 100)}%`
                             : `Anchor: ${primaryRegion.anchorSquares.join(', ')} dark`}
@@ -595,14 +598,14 @@ export function BoardSliceDrill({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs xl:text-sm font-semibold text-[var(--ink-secondary)]">
+                      <span className="font-notation text-xs xl:text-sm font-semibold text-[var(--ink-secondary)]">
                         {correct}/{index}
                       </span>
                       <button
                         type="button"
                         onClick={() => speakSq(targetSq)}
                         aria-label="Repeat square"
-                        className="p-1.5 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                        className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer"
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
@@ -612,7 +615,7 @@ export function BoardSliceDrill({
                   <div className="h-9 xl:h-11 flex items-center">
                     {colorFeedback ? (
                       <div
-                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] xl:text-xs font-medium leading-tight line-clamp-2 ${
+                        className={`w-full rounded-xl px-2.5 py-1 text-[11px] xl:text-xs font-medium leading-tight line-clamp-2 ${
                           colorFeedback.ok
                             ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                             : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -634,18 +637,18 @@ export function BoardSliceDrill({
                     type="button"
                     disabled={Boolean(colorFeedback)}
                     onClick={() => submitColorAnswer(false)}
-                    className="py-3 xl:py-4 rounded-xl font-semibold text-sm sm:text-base xl:text-lg border bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] cursor-pointer transition-colors flex items-center justify-center gap-2"
+                    className="py-3 xl:py-4 rounded-2xl font-bold text-sm sm:text-base xl:text-lg border bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] shadow-[0_2px_0_#3B5029] active:shadow-none cursor-pointer transition-colors flex items-center justify-center gap-2"
                   >
-                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/40 inline-block" />
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/45 inline-block" />
                     Dark
                   </button>
                   <button
                     type="button"
                     disabled={Boolean(colorFeedback)}
                     onClick={() => submitColorAnswer(true)}
-                    className="py-3 xl:py-4 rounded-xl font-semibold text-sm sm:text-base xl:text-lg border bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4] cursor-pointer transition-colors flex items-center justify-center gap-2"
+                    className="py-3 xl:py-4 rounded-2xl font-bold text-sm sm:text-base xl:text-lg border bg-[#EEEED2] text-[#2B3B1E] border-[#CBCBA7] hover:bg-[#E5E5C5] shadow-[0_2px_0_#BCBC98] active:shadow-none cursor-pointer transition-colors flex items-center justify-center gap-2"
                   >
-                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/60 inline-block" />
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/70 inline-block" />
                     Light
                   </button>
                 </div>

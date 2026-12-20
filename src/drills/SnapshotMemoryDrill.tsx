@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { EyeOff } from 'lucide-react';
 import type {
+  Color,
   DrillId,
+  PerspectiveMode,
   SessionRecord,
   UserSettings,
   VisibilityMode,
@@ -17,7 +19,9 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type SnapshotMode = 'tokens' | 'blank' | 'text';
@@ -41,8 +45,17 @@ export function SnapshotMemoryDrill({
   onNextStep,
 }: SnapshotMemoryDrillProps) {
   const [mode, setMode] = useState<SnapshotMode>('tokens');
+  const [perspective, setPerspective] = useState<PerspectiveMode>('random');
+  const [posOrient, setPosOrient] = useState<Color>('w');
   const pieceCount = mode === 'tokens' ? 5 : 6;
   const probeVis: VisibilityMode = mode === 'tokens' ? 'colored-tokens' : 'blank';
+
+  const resolveOrient = useCallback((idx: number, p: PerspectiveMode): Color => {
+    if (p === 'w' || p === 'b') return p;
+    if (idx === 0) return 'w';
+    if (idx === 1) return 'b';
+    return Math.random() < 0.5 ? 'w' : 'b';
+  }, []);
 
   const [task, setTask] = useState<SnapshotMemoryTask>(() => generateSnapshotMemoryTask(5));
   const [posIndex, setPosIndex] = useState(0);
@@ -76,8 +89,10 @@ export function SnapshotMemoryDrill({
     return () => soundEngine.stopSpeech();
   }, []);
 
-  const resetSession = (nextMode = mode) => {
+  const resetSession = (nextMode = mode, nextPersp = perspective) => {
     setMode(nextMode);
+    setPerspective(nextPersp);
+    setPosOrient(resolveOrient(0, nextPersp));
     const count = nextMode === 'tokens' ? 5 : 6;
     setTask(generateSnapshotMemoryTask(count));
     setPosIndex(0);
@@ -170,13 +185,16 @@ export function SnapshotMemoryDrill({
         accuracy: correctProbes / Math.max(1, totalProbes),
         avgResponseMs: Math.round(totalMs / Math.max(1, totalProbes)),
         visibilityMode: probeVis,
+        perspective: perspective === 'random' ? 'mixed' : perspective,
         mistakeNotes: mistakes,
       };
       setSummary(rec);
       onComplete(rec);
     } else {
+      const nextIdx = posIndex + 1;
+      setPosOrient(resolveOrient(nextIdx, perspective));
       setTask(generateSnapshotMemoryTask(pieceCount));
-      setPosIndex(posIndex + 1);
+      setPosIndex(nextIdx);
       setProbeIndex(0);
       setPhase('study');
       setStudySecondsLeft(8);
@@ -194,7 +212,8 @@ export function SnapshotMemoryDrill({
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title="6-Piece Snapshots"
-        subtitle={!summary ? `Step 12 · Position ${posIndex + 1} of ${POSITIONS_PER_RUN}` : 'Step 12'}
+        subtitle={!summary ? `Step 12 — Position ${posIndex + 1} of ${POSITIONS_PER_RUN}` : 'Step 12'}
+        progress={!summary ? posIndex / POSITIONS_PER_RUN : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -213,28 +232,21 @@ export function SnapshotMemoryDrill({
       ) : (
         <DrillStage
           topBar={
-            <div className="flex gap-1 shrink-0">
-              {(
-                [
-                  ['tokens', 'Colored Tokens (5p)'],
-                  ['blank', 'Blank Board (6p)'],
-                  ['text', 'Text List (6p)'],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => resetSession(m)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    mode === m
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <>
+              <SegmentedTabs
+                options={[
+                  { id: 'tokens', label: 'Tokens (5p)' },
+                  { id: 'blank', label: 'Blank (6p)' },
+                  { id: 'text', label: 'Text (6p)' },
+                ]}
+                value={mode}
+                onChange={(m) => resetSession(m, perspective)}
+              />
+              <SideSwitcher
+                value={perspective}
+                onChange={(p) => resetSession(mode, p)}
+              />
+            </>
           }
           board={
             phase === 'study' && mode === 'text' ? (
@@ -257,6 +269,7 @@ export function SnapshotMemoryDrill({
               </div>
             ) : (
               <ChessBoard
+                orientation={posOrient}
                 pieces={boardMapFromFen(task.fen)}
                 visibility={phase === 'study' || phase === 'reveal' ? 'normal' : probeVis}
                 showCoordinates={settings.showCoordinates}
@@ -271,20 +284,23 @@ export function SnapshotMemoryDrill({
           }
           panel={
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
+              <div className="surface-card rounded-2xl p-3 xl:p-4 space-y-2">
                 {phase === 'study' && (
                   <>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
-                        {mode === 'text' ? 'Anchor the pieces mentally' : `Memorize (${studySecondsLeft}s)`}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                          {mode === 'text' ? 'Anchor the pieces mentally' : `Memorize (${studySecondsLeft}s)`}
+                        </span>
+                        <OrientationChip orientation={posOrient} compact />
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           setPhase('probe');
                           probeAtRef.current = Date.now();
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_1px_0_rgba(0,0,0,0.18)] cursor-pointer shrink-0"
                       >
                         <EyeOff className="w-3.5 h-3.5" />
                         Hide & test
@@ -298,8 +314,11 @@ export function SnapshotMemoryDrill({
 
                 {phase === 'probe' && currentProbe && (
                   <>
-                    <div className="text-[11px] font-medium text-[var(--ink-muted)]">
-                      Probe {probeIndex + 1} of {task.probes.length}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-medium text-[var(--ink-muted)]">
+                        Probe {probeIndex + 1} of {task.probes.length}
+                      </div>
+                      <OrientationChip orientation={posOrient} compact />
                     </div>
                     <p className="text-xs sm:text-sm font-semibold text-[var(--ink-primary)] m-0">
                       {currentProbe.question}

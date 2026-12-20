@@ -26,6 +26,7 @@ import type {
 import {
   computeAllDrillSrs,
   computeRingMilestones,
+  computeSideBalance,
   computeStreakDays,
   DRILL_ORDER,
   DRILLS,
@@ -34,6 +35,7 @@ import {
   SRS_BOX_LABELS,
   STAGES,
 } from '../data/curriculum';
+import { SidePip } from '../components/SideSwitcher';
 import { FILES, RANKS } from '../engine/chessHelpers';
 import {
   clearAllData,
@@ -89,6 +91,7 @@ export function LogPage({
   const mirrorTs = getMirrorTimestamp();
   const dayNumber = getDayNumber(settings.startDateIso);
   const streak = computeStreakDays(sessions);
+  const sideBalance = useMemo(() => computeSideBalance(sessions), [sessions]);
   const ringMilestones = useMemo(
     () => computeRingMilestones(sessions, settings.startDateIso),
     [sessions, settings.startDateIso],
@@ -427,7 +430,7 @@ export function LogPage({
       )}
 
       {/* Key metrics strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           ['Total time', `${totalMinutes} min`, `${sessions.length} sessions`],
           ['Streak', `${streak}d`, `Day ${dayNumber} / 90`],
@@ -436,13 +439,28 @@ export function LogPage({
         ].map(([label, value, sub]) => (
           <div
             key={label}
-            className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-4"
+            className="surface-card rounded-2xl p-4"
           >
-            <div className="text-xs text-[var(--ink-muted)]">{label}</div>
-            <div className="text-2xl font-bold text-[var(--ink-primary)] mt-0.5">{value}</div>
+            <div className="text-xs font-medium text-[var(--ink-muted)]">{label}</div>
+            <div className="text-2xl font-extrabold tracking-tight text-[var(--ink-primary)] mt-0.5">
+              {value}
+            </div>
             <div className="text-xs text-[var(--ink-secondary)] mt-0.5">{sub}</div>
           </div>
         ))}
+
+        <div className="surface-card rounded-2xl p-4 col-span-2 sm:col-span-1">
+          <div className="text-xs font-medium text-[var(--ink-muted)] flex items-center gap-1.5">
+            <SidePip side="mixed" size={9} />
+            Side balance
+          </div>
+          <div className="text-2xl font-extrabold tracking-tight text-[var(--ink-primary)] mt-0.5 font-notation">
+            {sessions.length > 0 ? `${100 - sideBalance.blackSharePct}/${sideBalance.blackSharePct}` : '—'}
+          </div>
+          <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            {sideBalance.white}W · {sideBalance.black}B · {sideBalance.mixed} Mix
+          </div>
+        </div>
       </div>
 
       {/* Audio & Training Preferences */}

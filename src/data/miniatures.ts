@@ -13,6 +13,7 @@ export interface MasterMiniature {
   players: string;
   year: number;
   opening: string;
+  winningSide: 'w' | 'b';
   difficulty: 1 | 2 | 3;
   moves: string[]; // SAN moves from starting position
   checks: MiniatureCheck[];
@@ -25,6 +26,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Paul Morphy vs Duke Karl & Count Isouard',
     year: 1858,
     opening: 'Philidor Defense',
+    winningSide: 'w',
     difficulty: 1,
     moves: [
       'e4', 'e5', 'Nf3', 'd6', 'd4', 'Bg4', 'dxe5', 'Bxf3',
@@ -70,6 +72,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Richard Réti vs Savielly Tartakower',
     year: 1910,
     opening: 'Caro-Kann Defense',
+    winningSide: 'w',
     difficulty: 1,
     moves: [
       'e4', 'c6', 'd4', 'd5', 'Nc3', 'dxe4', 'Nxe4', 'Nf6',
@@ -106,6 +109,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Kermur Sire de Légal vs Saint Brie',
     year: 1750,
     opening: 'Philidor Defense',
+    winningSide: 'w',
     difficulty: 1,
     moves: [
       'e4', 'e5', 'Nf3', 'd6', 'Bc4', 'Bg4', 'Nc3', 'g6',
@@ -141,6 +145,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Amédée Gibaud vs Frédéric Lazard',
     year: 1924,
     opening: 'Queen’s Pawn',
+    winningSide: 'b',
     difficulty: 1,
     moves: ['d4', 'Nf6', 'Nd2', 'e5', 'dxe5', 'Ng4', 'h3', 'Ne3'],
     checks: [
@@ -166,6 +171,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Gioachino Greco Study',
     year: 1620,
     opening: 'Italian Game',
+    winningSide: 'w',
     difficulty: 2,
     moves: [
       'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6',
@@ -204,6 +210,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Classical Caro-Kann Trap',
     year: 1935,
     opening: 'Caro-Kann Defense',
+    winningSide: 'w',
     difficulty: 1,
     moves: [
       'e4', 'c6', 'd4', 'd5', 'Nc3', 'dxe4', 'Nxe4', 'Nd7',
@@ -232,6 +239,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Classical Italian Trap',
     year: 1899,
     opening: 'Italian Game',
+    winningSide: 'b',
     difficulty: 1,
     moves: [
       'e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4', 'Nxe5', 'Qg5',
@@ -267,6 +275,7 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
     players: 'Rudolf Spielmann vs Robert Wahle',
     year: 1926,
     opening: 'French Defense',
+    winningSide: 'w',
     difficulty: 2,
     moves: [
       'e4', 'e6', 'd4', 'd5', 'Nc3', 'Nf6', 'exd5', 'exd5',
@@ -295,6 +304,35 @@ export const MASTER_MINIATURES: MasterMiniature[] = [
         answerType: 'square',
         expected: 'd6',
         explanation: '12...Bd6 aims at h2.',
+      },
+    ],
+  },
+  {
+    id: 'budapest-smothered',
+    title: 'Budapest Smothered Mate',
+    players: 'Classical Budapest Gambit Trap',
+    year: 1918,
+    opening: 'Budapest Gambit',
+    winningSide: 'b',
+    difficulty: 1,
+    moves: [
+      'd4', 'Nf6', 'c4', 'e5', 'dxe5', 'Ng4', 'Bf4', 'Nc6',
+      'Nf3', 'Bb4+', 'Nbd2', 'Qe7', 'a3', 'Ngxe5', 'axb4', 'Nd3#',
+    ],
+    checks: [
+      {
+        afterPly: 10,
+        question: 'Which square did Black’s dark-squared bishop give check from?',
+        answerType: 'square',
+        expected: 'b4',
+        explanation: '5...Bb4+ forced White to block with Nbd2.',
+      },
+      {
+        afterPly: 15,
+        question: 'Play Black’s smothered checkmate on move 8.',
+        answerType: 'san',
+        expected: 'Nd3#',
+        explanation: '8...Nd3# is checkmate because White’s e2 pawn is pinned by Black’s e7 queen.',
       },
     ],
   },

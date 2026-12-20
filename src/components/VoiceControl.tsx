@@ -79,22 +79,30 @@ export function VoiceControl({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
+      <div
+        className={`flex items-center gap-2 rounded-full border pl-1 pr-3 py-0.5 transition-colors ${
+          darkSurface
+            ? 'bg-[#202F28] border-[#31463B]'
+            : listening
+              ? 'bg-[var(--accent-coral-soft)] border-[#E7B5AF]'
+              : 'bg-[var(--surface-panel)] border-[var(--border-subtle)] shadow-[0_1px_2px_rgba(20,28,22,0.04)]'
+        }`}
+      >
         <button
           type="button"
           onClick={toggle}
-          className={`flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer shrink-0 ${
-            compact ? 'px-2.5 py-1 sm:py-1.5 text-xs' : 'px-3 py-2 text-xs sm:text-sm'
+          className={`flex items-center justify-center gap-1.5 rounded-full font-semibold transition-colors cursor-pointer shrink-0 ${
+            compact ? 'px-2.5 py-1 text-[11px] sm:text-xs' : 'px-3 py-1.5 text-xs sm:text-sm'
           } ${
             listening
               ? 'bg-[var(--accent-coral)] text-white'
               : darkSurface
-                ? 'bg-[#263830] hover:bg-[#30473D] text-[#F1F5F2] border border-[#385145]'
-                : 'bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-[var(--ink-primary)] border border-[var(--border-strong)]'
+                ? 'bg-[#2C4137] hover:bg-[#364F43] text-[#F1F5F2]'
+                : 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)]'
           }`}
           aria-pressed={listening}
         >
-          {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5 text-[var(--accent-ring)]" />}
           <span>{listening ? 'Stop' : 'Speak'}</span>
         </button>
 
@@ -104,7 +112,7 @@ export function VoiceControl({
           }`}
         >
           {listening ? (
-            <span className="font-medium text-[var(--accent-ring)]">
+            <span className="font-semibold text-[var(--accent-coral)]">
               {interim ? `"${interim}"` : 'Listening...'}
             </span>
           ) : (
@@ -114,7 +122,7 @@ export function VoiceControl({
       </div>
 
       {error && (
-        <p className="text-[11px] text-[var(--accent-coral)] m-0 truncate">{error}</p>
+        <p className="text-[11px] text-[var(--accent-coral)] m-0 px-2 truncate">{error}</p>
       )}
     </div>
   );

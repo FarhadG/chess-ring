@@ -3,6 +3,8 @@ import type {
   DrillDefinition,
   DrillId,
   DrillSrsState,
+  PerspectiveMode,
+  PerspectivePolicy,
   RingMilestone,
   SessionRecord,
   StageDefinition,
@@ -102,13 +104,15 @@ export const STAGES: StageDefinition[] = [
 export const DRILL_ORDER: DrillId[] = STAGES.flatMap((s) => s.drillIds);
 
 const makeDef = (
-  base: Omit<DrillDefinition, 'singleRung' | 'tierLabels'> & {
+  base: Omit<DrillDefinition, 'singleRung' | 'tierLabels' | 'perspectivePolicy'> & {
     singleRung?: boolean;
     tierLabels?: [string, string, string];
+    perspectivePolicy?: PerspectivePolicy;
   },
 ): DrillDefinition => ({
   singleRung: true,
   tierLabels: ['Practice', 'Practice', 'Mastered'],
+  perspectivePolicy: 'white-only',
   ...base,
 });
 
@@ -200,18 +204,19 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     stepCode: '5',
     order: 5,
     prerequisites: ['half-blind'],
-    title: 'Upper Half & Full 64 (No Labels)',
+    title: 'Upper Half & Full 64 (White → Black)',
     shortTitle: 'Full 64 Board',
-    summary: 'Map ranks 5–8 on wireframe (a5 & e5 anchors), then locate across all 64 squares with edge labels hidden.',
-    whyItMatters: 'Unifies all four quadrants into one label-free 64-square map.',
+    summary: 'Map ranks 5–8 on wireframe, then locate across all 64 squares label-free—finishing with your first flip to Black’s view.',
+    whyItMatters: 'Unifies all 64 squares and introduces Black’s 180° orientation right after your base map is stable.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'intro-flip',
     estimatedMinutes: 3,
     mastery: {
       minAccuracy: 0.85,
       unlockAccuracy: 0.85,
       minSessions: 1,
-      description: '85%+ on full board (no labels)',
+      description: '85%+ on full board (White & Black)',
     },
   }),
   'full-blind': makeDef({
@@ -222,10 +227,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['full-board'],
     title: 'Full 64: Blind Colors & Diagonals',
     shortTitle: 'Full 64 Blind',
-    summary: 'All 64 squares with no board: call Dark/Light and switch to bishop diagonals to finish Stage 1.',
-    whyItMatters: 'Locks full-board color and diagonal sight into automatic recall.',
+    summary: 'All 64 squares with no board: call Dark/Light and bishop diagonals while reveal checks alternate White and Black views.',
+    whyItMatters: 'Locks full-board color and diagonal sight into chair-independent recall.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 3,
     mastery: {
       minAccuracy: 0.85,
@@ -244,10 +250,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['full-blind'],
     title: 'Rook: Lines & Blind Walk',
     shortTitle: 'Rook Vision',
-    summary: 'Start with straight lines: paint Rook attack reach on wireframe, then track 2-move blind Rook walks.',
-    whyItMatters: 'Straight files and ranks are the easiest piece geometry to hold blind.',
+    summary: 'Paint Rook reach and track 2-move blind Rook walks from White’s seat, then flipped to Black’s seat.',
+    whyItMatters: 'Straight files and ranks are the cleanest way to cement inverted up/down/left/right cues.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'guided-both',
     estimatedMinutes: 3,
     mastery: {
       minAccuracy: 0.75,
@@ -264,10 +271,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['rook-vision'],
     title: 'Bishop: Diagonals & Blind Walk',
     shortTitle: 'Bishop Vision',
-    summary: 'Expand to 45° rays: paint Bishop reach, then follow 2-move diagonal walks without seeing the piece.',
-    whyItMatters: 'Connects your Stage 1 square colors directly to live diagonal movement.',
+    summary: 'Paint Bishop diagonals and follow 2-move blind walks across both White and Black viewpoints.',
+    whyItMatters: 'Connects Stage 1 square colors directly to diagonal movement from either side.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'guided-both',
     estimatedMinutes: 3,
     mastery: {
       minAccuracy: 0.75,
@@ -284,10 +292,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['bishop-vision'],
     title: 'Knight: Jumps & Shortest Path',
     shortTitle: 'Knight Vision',
-    summary: 'Add L-jumps: paint Knight orbits, follow relative Knight hops, and find shortest Knight paths.',
-    whyItMatters: 'Knights are the hardest piece to track blind—isolating them makes forks clear.',
+    summary: 'Paint Knight orbits, follow relative L-jumps from both sides, and find shortest Knight paths.',
+    whyItMatters: 'Eliminates White-only Knight bias so forks read equally fast from Black’s chair.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'guided-both',
     estimatedMinutes: 4,
     mastery: {
       minAccuracy: 0.75,
@@ -304,10 +313,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['knight-vision'],
     title: 'Safe Navigation (Hidden Enemy)',
     shortTitle: 'Safe Path',
-    summary: 'Memorize a 3-second flashed enemy piece, then guide your piece around its attack rays to the target.',
-    whyItMatters: 'Trains tracking enemy attack lines simultaneously while planning your route.',
+    summary: 'Memorize a 3-second flashed enemy piece and dodge its rays—randomized across White and Black orientations.',
+    whyItMatters: 'Trains tracking enemy attack lines simultaneously from either chair.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 4,
     mastery: {
       minAccuracy: 0.7,
@@ -326,10 +336,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['safe-navigation'],
     title: '3-Piece Endgame (K+R vs K)',
     shortTitle: '3-Piece Game',
-    summary: 'Your first live game: only 3 pieces on Colored Tokens (switch to Blank when ready) to deliver mate.',
-    whyItMatters: 'Live moving pieces with minimal memory load before scaling up piece count.',
+    summary: 'Your first live game: 3 pieces on Colored Tokens (or Blank). Pass as White first, then switch to Black or Mix.',
+    whyItMatters: 'Live moving pieces with minimal memory load—now playable from either side.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 5,
     mastery: {
       minAccuracy: 0.75,
@@ -346,10 +357,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['mini-game'],
     title: '6-Piece Snapshots (Tokens → Blank)',
     shortTitle: '6p Snapshots',
-    summary: 'Scale up to 5–6 pieces: memorize for 8 seconds, switch to Tokens or Blank, and answer 3 recall probes.',
-    whyItMatters: 'Builds multi-piece visual chunking before facing 32 pieces.',
+    summary: 'Memorize 5–6 pieces from alternating White and Black views, switch to Tokens or Blank, and answer 3 recall probes.',
+    whyItMatters: 'Builds side-neutral multi-piece visual chunking before facing 32 pieces.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 4,
     mastery: {
       minAccuracy: 0.75,
@@ -366,10 +378,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['snapshot-memory'],
     title: 'Opening Sprint (First 4–8 Moves)',
     shortTitle: 'Opening Sprint',
-    summary: 'Scale to 32 pieces on a short horizon: play the first 4–8 moves on Tokens or Blank, then verify.',
-    whyItMatters: 'Makes the full starting board feel calm before playing a 30-move game.',
+    summary: 'Play the first 4–8 moves on Tokens or Blank. Starts as White, recommends Black after your first pass, then Random.',
+    whyItMatters: 'Makes the full 32-piece opening feel calm whether you move first or answer 1. e4.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 5,
     mastery: {
       minAccuracy: 0.75,
@@ -386,10 +399,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['opening-sprint'],
     title: 'Full Token Game',
     shortTitle: 'Token Game',
-    summary: 'Full game vs Stockfish where icons fade from Colored Tokens → identical Neutral Tokens → Fade-Out.',
-    whyItMatters: 'Trains full-game piece identity memory without leaning on piece icons.',
+    summary: 'Full game vs Stockfish fading from Colored Tokens → Neutral → Fade-Out. Automatically balances White → Black → Random.',
+    whyItMatters: 'Trains full-game piece identity memory from both sides of the board.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 10,
     mastery: {
       minAccuracy: 0.75,
@@ -408,10 +422,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['token-game'],
     title: '0-Ply Blind Tactics (4–6 Pieces)',
     shortTitle: '0-Ply Tactics',
-    summary: 'Memorize a small tactical position, hide the pieces (Tokens → Blank), and play the winning finish.',
-    whyItMatters: 'Keeps checkmates and forks sharp when piece visuals disappear.',
+    summary: 'Memorize a small tactical position (White and Black finishes mixed), hide the pieces, and play the winning blow.',
+    whyItMatters: 'Keeps checkmates and forks sharp from both White’s and Black’s perspectives.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 5,
     mastery: {
       minAccuracy: 0.75,
@@ -428,10 +443,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['memory-tactics'],
     title: '1–2 Ply Stepback (Frozen → Blank)',
     shortTitle: '1–2 Ply Stepback',
-    summary: 'Study the board, tap through 1 or 2 moves mentally at your own pace, then find the winning tactic.',
-    whyItMatters: 'Trains the exact move-update loop required after every single ply.',
+    summary: 'Study the board, step through 1–2 blind moves from either side, then find the winning tactic.',
+    whyItMatters: 'Trains the move-update loop symmetrically for both White and Black.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 5,
     mastery: {
       minAccuracy: 0.75,
@@ -448,10 +464,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['stepback-tactics'],
     title: '3–4 Ply Stepback (Frozen → Blank)',
     shortTitle: '3–4 Ply Stepback',
-    summary: 'Hold a 3 to 4 half-move capture chain mentally before entering the winning blow.',
-    whyItMatters: 'Prevents board drift during sharp forcing sequences.',
+    summary: 'Hold a 3–4 half-move forcing chain mentally across mixed White and Black tactics.',
+    whyItMatters: 'Prevents board drift during sharp forcing sequences from either side.',
     supportsAudioOnly: false,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 6,
     mastery: {
       minAccuracy: 0.75,
@@ -468,12 +485,13 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     stepCode: '18',
     order: 18,
     prerequisites: ['deep-stepback'],
-    title: 'Short Traps (8–14 Plies: Sheet → Audio)',
+    title: 'Short Traps (8–16 Plies: Sheet → Audio)',
     shortTitle: 'Short Traps',
-    summary: 'Follow a short trap with move sheet and checks every 2 moves, then replay the same game Audio-Only.',
-    whyItMatters: 'Pairs visual move-sheet flow with pure audio replay on a bite-sized game.',
+    summary: 'Follow short White and Black traps (auto-oriented to the winning side), then replay Audio-Only.',
+    whyItMatters: 'Pairs visual move-sheet flow with pure audio replay from both White and Black viewpoints.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 5,
     mastery: {
       minAccuracy: 0.75,
@@ -490,10 +508,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['short-miniatures'],
     title: 'Classical Miniatures (18–26 Plies)',
     shortTitle: 'Mid Miniatures',
-    summary: 'Expand to 18–26 ply master games using the Last-2 move sheet, then step up to Audio-Only.',
-    whyItMatters: 'Bridges short traps to full-length blindfold games smoothly.',
+    summary: 'Expand to 18–26 ply master games with Last-2 sheet, flip sides anytime, and step up to Audio-Only.',
+    whyItMatters: 'Bridges short traps to full-length blindfold games from either perspective.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 7,
     mastery: {
       minAccuracy: 0.75,
@@ -510,10 +529,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['mid-miniatures'],
     title: 'Morphy’s Opera Game (33 Plies)',
     shortTitle: 'Opera Game',
-    summary: 'Track Paul Morphy’s complete 1858 miniature blindfolded and deliver 17. Rd8#.',
+    summary: 'Track Morphy’s complete 1858 miniature blindfolded—from White’s attack or flipped to Black’s defense.',
     whyItMatters: 'Classic benchmark proving your board holds cleanly from Move 1 to mate.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'balanced-random',
     estimatedMinutes: 8,
     mastery: {
       minAccuracy: 0.75,
@@ -532,10 +552,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['master-miniatures'],
     title: 'Assisted Blindfold (Auto-Reveal 4m)',
     shortTitle: 'Auto-Reveal 4m',
-    summary: 'Blank board vs 500 Elo Stockfish that briefly flashes every 4 moves so your picture never collapses.',
-    whyItMatters: 'Builds full-game blindfold endurance with an automatic reset safety net.',
+    summary: 'Blank board vs Stockfish with 4-move auto-reveal. Pass as White, then flips to Black, then Random.',
+    whyItMatters: 'Builds full-game blindfold endurance from both seats with a safety net.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 10,
     mastery: {
       minAccuracy: 0.8,
@@ -553,10 +574,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['blindfold-rung-1'],
     title: 'Token-Flash Blindfold (0 Full Peeks)',
     shortTitle: 'Token-Flash Only',
-    summary: 'Blank board vs 600 Elo Stockfish with 0 full peeks—recover only via 2-second Colored Token flash or Verbal Anchor.',
-    whyItMatters: 'Removes full-board crutches while keeping a lightweight spatial check.',
+    summary: 'Blank board with 0 full peeks—only 2s token flashes or Verbal Anchor. Balances White → Black → Random.',
+    whyItMatters: 'Removes full-board crutches symmetrically across both colors.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 12,
     mastery: {
       minAccuracy: 0.8,
@@ -576,10 +598,11 @@ export const DRILLS: Record<DrillId, DrillDefinition> = {
     prerequisites: ['blindfold-rung-2'],
     title: 'Pure Blindfold Game (0 Peeks)',
     shortTitle: 'Pure Blindfold',
-    summary: 'Full game vs offline Stockfish (700–1800 Elo) on a Blank Board with 0 peeks, keypad or voice, and Drift Report.',
-    whyItMatters: 'Your 90-day goal: playing a complete chess game without seeing the board once.',
+    summary: 'Full 0-peek game vs Stockfish (700–1800 Elo). Complete as White, prove it as Black, then play Random coin-flip.',
+    whyItMatters: 'Your 90-day goal: playing complete blindfold games cleanly from either side of the board.',
     supportsAudioOnly: true,
     supportsVoice: true,
+    perspectivePolicy: 'smart-game',
     estimatedMinutes: 15,
     mastery: {
       minAccuracy: 0.85,
@@ -758,6 +781,8 @@ export function computeAllDrillSrs(
     let lastPracticedAt: number | null = null;
     let practicedToday = false;
     let nextReviewAt: number | null = null;
+    let masteredW = false;
+    let masteredB = false;
 
     for (const s of history) {
       const sDay = startOfDayMs(s.completedAt);
@@ -771,6 +796,13 @@ export function computeAllDrillSrs(
       const lapsed = s.accuracy < def.mastery.minAccuracy - 0.1;
 
       if (metMastery) {
+        if (s.perspective === 'b') masteredB = true;
+        else if (s.perspective === 'mixed') {
+          masteredW = true;
+          masteredB = true;
+        } else {
+          masteredW = true;
+        }
         if (box === 0) {
           box = 1;
           lastBoxAdvanceDay = sDay;
@@ -816,6 +848,7 @@ export function computeAllDrillSrs(
       bestAvgMs,
       lastPracticedAt,
       practicedToday,
+      sidesMastered: { w: masteredW, b: masteredB },
       missingPrerequisites: [],
     };
   }
@@ -869,6 +902,58 @@ export function getNextStepId(drillId: DrillId): DrillId | null {
   const idx = DRILL_ORDER.indexOf(drillId);
   if (idx === -1 || idx + 1 >= DRILL_ORDER.length) return null;
   return DRILL_ORDER[idx + 1];
+}
+
+/**
+ * Smart perspective recommendation for a drill based on its stage policy and mastery history:
+ * - Stages 1 (Steps 1–4): White only until the base map is locked.
+ * - Step 5 / Stage 2 Guided: White -> Black inside each run; Mix for repeated focus.
+ * - Balanced random drills (Steps 6, 10, 12, 15–20): Mix by default.
+ * - Live games (Steps 11, 13, 14, 21–23): White until White passes -> Black until Black passes -> Random!
+ */
+export function getRecommendedSide(
+  drillId: DrillId,
+  sessions: SessionRecord[],
+): PerspectiveMode {
+  const def = DRILLS[drillId];
+  if (!def) return 'w';
+  if (def.perspectivePolicy === 'white-only') return 'w';
+  if (def.perspectivePolicy === 'balanced-random') return 'random';
+
+  const srs = computeAllDrillSrs(sessions)[drillId];
+  if (def.perspectivePolicy === 'smart-game') {
+    if (!srs?.sidesMastered.w) return 'w';
+    if (!srs?.sidesMastered.b) return 'b';
+    return 'random';
+  }
+  // intro-flip / guided-both
+  if (srs?.sidesMastered.w && srs?.sidesMastered.b) return 'random';
+  return 'random';
+}
+
+export function computeSideBalance(sessions: SessionRecord[]): {
+  white: number;
+  black: number;
+  mixed: number;
+  blackSharePct: number;
+} {
+  let white = 0;
+  let black = 0;
+  let mixed = 0;
+  for (const s of sessions) {
+    if (s.perspective === 'b') black++;
+    else if (s.perspective === 'mixed') mixed++;
+    else white++;
+  }
+  const effectiveWhite = white + mixed * 0.5;
+  const effectiveBlack = black + mixed * 0.5;
+  const total = effectiveWhite + effectiveBlack;
+  return {
+    white,
+    black,
+    mixed,
+    blackSharePct: total > 0 ? Math.round((effectiveBlack / total) * 100) : 0,
+  };
 }
 
 export function computeRingMilestones(

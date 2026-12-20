@@ -139,16 +139,25 @@ export interface DiagonalRayTraceTask {
   edgeSquare: Square;
 }
 
-export function generateDiagonalRayTraceTask(): DiagonalRayTraceTask {
+export function generateDiagonalRayTraceTask(orientation: Color = 'w'): DiagonalRayTraceTask {
+  // Screen-relative directions flip 180° when viewing from Black's seat
   const dirs: Array<{
     key: 'ne' | 'nw' | 'se' | 'sw';
     label: DiagonalRayTraceTask['direction'];
-  }> = [
-    { key: 'ne', label: 'up-right' },
-    { key: 'nw', label: 'up-left' },
-    { key: 'se', label: 'down-right' },
-    { key: 'sw', label: 'down-left' },
-  ];
+  }> =
+    orientation === 'w'
+      ? [
+          { key: 'ne', label: 'up-right' },
+          { key: 'nw', label: 'up-left' },
+          { key: 'se', label: 'down-right' },
+          { key: 'sw', label: 'down-left' },
+        ]
+      : [
+          { key: 'sw', label: 'up-right' },
+          { key: 'se', label: 'up-left' },
+          { key: 'nw', label: 'down-right' },
+          { key: 'ne', label: 'down-left' },
+        ];
 
   for (let i = 0; i < 100; i++) {
     const sq = pickRandom(ALL_SQUARES);
@@ -309,6 +318,7 @@ export interface PieceWalkTask {
 export function generatePieceWalkTask(
   piece: PieceType,
   stepCount: number,
+  orientation: Color = 'w',
 ): PieceWalkTask {
   const start = pickRandom(ALL_SQUARES);
   const steps: Square[] = [start];
@@ -330,7 +340,7 @@ export function generatePieceWalkTask(
     }
     const next = pickRandom(nexts);
     steps.push(next);
-    cues.push(describeRelativeMove(piece, curr, next));
+    cues.push(describeRelativeMove(piece, curr, next, orientation));
   }
 
   return {

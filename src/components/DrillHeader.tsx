@@ -3,6 +3,8 @@ import { ArrowLeft, Volume2, VolumeX, EyeOff, Eye } from 'lucide-react';
 interface DrillHeaderProps {
   title: string;
   subtitle?: string;
+  /** Optional 0..1 drill completion ratio displayed as a hairline progress bar at the bottom edge. */
+  progress?: number;
   onBack: () => void;
   audioEnabled: boolean;
   onToggleAudio: () => void;
@@ -15,6 +17,7 @@ interface DrillHeaderProps {
 export function DrillHeader({
   title,
   subtitle,
+  progress,
   onBack,
   audioEnabled,
   onToggleAudio,
@@ -23,27 +26,34 @@ export function DrillHeader({
   rightSlot,
   darkSurface = false,
 }: DrillHeaderProps) {
+  const clampedProgress =
+    progress !== undefined ? Math.max(0, Math.min(1, progress)) : undefined;
+
   return (
     <header
-      className={`shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 border-b ${
+      className={`relative shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 py-1.5 border-b ${
         darkSurface
-          ? 'bg-[#18221D] border-[#2B3B33] text-[#F1F5F2]'
-          : 'bg-[var(--surface-panel)] border-[var(--border-subtle)] text-[var(--ink-primary)]'
+          ? 'bg-[#18211C] border-[#293830] text-[#F2F5F2]'
+          : 'bg-[var(--surface-panel)]/95 backdrop-blur-sm border-[var(--border-subtle)] text-[var(--ink-primary)]'
       }`}
     >
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
-          className={`p-1.5 -ml-1 rounded-lg cursor-pointer ${
-            darkSurface ? 'hover:bg-[#25362E]' : 'hover:bg-[var(--surface-subtle)]'
+          aria-label="Back to path"
+          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+            darkSurface
+              ? 'bg-[#23322A] hover:bg-[#2C3F35] text-[#EFF4F1]'
+              : 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)]'
           }`}
         >
-          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+          <ArrowLeft className="w-4 h-4" />
         </button>
         <div className="min-w-0">
-          <h1 className="text-sm sm:text-base font-semibold truncate m-0 leading-tight">{title}</h1>
+          <h1 className="text-sm sm:text-[15px] font-bold tracking-[-0.015em] truncate m-0 leading-tight">
+            {title}
+          </h1>
           {subtitle && (
             <p
               className={`text-[11px] truncate m-0 leading-tight mt-0.5 ${
@@ -56,19 +66,19 @@ export function DrillHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         {rightSlot}
         {onToggleEyesClosed && (
           <button
             type="button"
             onClick={onToggleEyesClosed}
             title={eyesClosedMode ? 'Exit eyes-closed mode' : 'Eyes-closed audio mode'}
-            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium cursor-pointer border ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
               eyesClosedMode
                 ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                 : darkSurface
-                  ? 'border-[#33483E] text-[#D7E2DC] hover:bg-[#25362E]'
-                  : 'border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
+                  ? 'border-[#33483E] bg-[#22312A] text-[#D7E2DC] hover:bg-[#2B3E35]'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-primary)] hover:bg-[var(--surface-well)]'
             }`}
           >
             {eyesClosedMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -79,13 +89,32 @@ export function DrillHeader({
           type="button"
           onClick={onToggleAudio}
           aria-label={audioEnabled ? 'Mute audio' : 'Enable audio'}
-          className={`p-1.5 rounded-lg cursor-pointer ${
-            darkSurface ? 'hover:bg-[#25362E]' : 'hover:bg-[var(--surface-subtle)]'
+          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+            darkSurface
+              ? 'bg-[#23322A] hover:bg-[#2C3F35]'
+              : 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)]'
           }`}
         >
-          {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 opacity-50" />}
+          {audioEnabled ? (
+            <Volume2 className="w-4 h-4 text-[var(--accent-ring)]" />
+          ) : (
+            <VolumeX className="w-4 h-4 opacity-50" />
+          )}
         </button>
       </div>
+
+      {/* Zero-shift hairline progress bar flush along header bottom edge */}
+      {clampedProgress !== undefined && (
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 inset-x-0 h-[2.5px] bg-transparent pointer-events-none"
+        >
+          <div
+            className="h-full bg-[var(--accent-ring)] transition-[width] duration-300 ease-out"
+            style={{ width: `${Math.round(clampedProgress * 100)}%` }}
+          />
+        </div>
+      )}
     </header>
   );
 }

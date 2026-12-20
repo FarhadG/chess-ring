@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { EyeOff, Lightbulb, SkipForward, Volume2 } from 'lucide-react';
 import type {
+  Color,
   DrillId,
+  PerspectiveMode,
   SessionRecord,
   UserSettings,
   VisibilityMode,
@@ -16,7 +18,9 @@ import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
 import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
+import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SessionSummary } from '../components/SessionSummary';
+import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type TacticStyle = 'guided' | 'blank' | 'hard';
@@ -45,21 +49,46 @@ function describePositionText(fen: string): { white: string[]; black: string[]; 
   return { white, black, turn: chess.turn() === 'w' ? 'White' : 'Black' };
 }
 
+function puzzleWinningSide(p: BlindPuzzle): Color {
+  const c = new Chess(p.fen);
+  for (const mv of p.setupMoves) c.move(mv);
+  return c.turn();
+}
+
 function selectPool(
   drillId: 'memory-tactics' | 'stepback-tactics' | 'deep-stepback',
   style: TacticStyle,
+  perspective: PerspectiveMode,
 ): BlindPuzzle[] {
+  let base: BlindPuzzle[];
   if (drillId === 'memory-tactics') {
-    return BLIND_PUZZLES.filter((p) => p.kind === 'memory');
+    base = BLIND_PUZZLES.filter((p) => p.kind === 'memory');
+  } else if (drillId === 'deep-stepback') {
+    if (style === 'guided') base = BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 3);
+    else if (style === 'blank') base = BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 4);
+    else base = BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 3);
+  } else {
+    base =
+      style === 'guided'
+        ? BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 1)
+        : BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 2);
   }
-  if (drillId === 'deep-stepback') {
-    if (style === 'guided') return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 3);
-    if (style === 'blank') return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 4);
-    return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length >= 3);
+
+  if (perspective === 'w' || perspective === 'b') {
+    const sideOnly = base.filter((p) => puzzleWinningSide(p) === perspective);
+    if (sideOnly.length > 0) return sideOnly;
   }
-  // stepback-tactics (1-2 plies)
-  if (style === 'guided') return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 1);
-  return BLIND_PUZZLES.filter((p) => p.kind === 'stepback' && p.setupMoves.length === 2);
+
+  // Balanced Mix: interleave White and Black puzzles so every run trains both seats
+  const whites = base.filter((p) => puzzleWinningSide(p) === 'w').sort(() => Math.random() - 0.5);
+  const blacks = base.filter((p) => puzzleWinningSide(p) === 'b').sort(() => Math.random() - 0.5);
+  const mixed: BlindPuzzle[] = [];
+  const maxLen = Math.max(whites.length, blacks.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (whites[i]) mixed.push(whites[i]);
+    if (blacks[i]) mixed.push(blacks[i]);
+  }
+  return mixed;
 }
 
 export function BlindTacticsDrill({
@@ -75,8 +104,9 @@ export function BlindTacticsDrill({
   const isDeep = drillId === 'deep-stepback';
 
   const [style, setStyle] = useState<TacticStyle>('guided');
+  const [perspective, setPerspective] = useState<PerspectiveMode>('random');
   const [queue, setQueue] = useState<BlindPuzzle[]>(() =>
-    selectPool(drillId, 'guided').slice(0, 5),
+    selectPool(drillId, 'guided', 'random').slice(0, 5),
   );
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<'study' | 'stepping' | 'solve' | 'reveal'>('study');
@@ -113,11 +143,12 @@ export function BlindTacticsDrill({
   );
 
   const resetSession = useCallback(
-    (nextStyle: TacticStyle) => {
+    (nextStyle: TacticStyle, nextPersp: PerspectiveMode = perspective) => {
       void soundEngine.preload();
-      const pool = selectPool(drillId, nextStyle);
-      const list = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(5, pool.length));
+      const pool = selectPool(drillId, nextStyle, nextPersp);
+      const list = pool.slice(0, Math.min(5, pool.length));
       setStyle(nextStyle);
+      setPerspective(nextPersp);
       setQueue(list);
       setIndex(0);
       setCorrect(0);
@@ -131,13 +162,14 @@ export function BlindTacticsDrill({
       setPhase('study');
       startedAtRef.current = Date.now();
     },
-    [drillId],
+    [drillId, perspective],
   );
 
   useEffect(() => {
-    resetSession('guided');
+    resetSession('guided', 'random');
     return () => soundEngine.stopSpeech();
-  }, [drillId, resetSession]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drillId]);
 
   const beginSteppingOrSolve = () => {
     setSelectedSq(null);
@@ -272,6 +304,7 @@ export function BlindTacticsDrill({
         avgResponseMs: Math.round(totalMs / Math.max(1, totalPuzzles)),
         maxBlindPlies: isMemory ? 1 : Math.max(...queue.map((p) => p.setupMoves.length)),
         visibilityMode: solveVisibility,
+        perspective: perspective === 'random' ? 'mixed' : perspective,
         mistakeNotes: mistakes,
       };
       setSummary(rec);
@@ -288,20 +321,20 @@ export function BlindTacticsDrill({
 
   const styleTabs: Array<[TacticStyle, string]> = isMemory
     ? [
-        ['guided', 'Colored Tokens'],
-        ['blank', 'Blank Board'],
-        ['hard', 'Text List'],
+        ['guided', 'Tokens'],
+        ['blank', 'Blank'],
+        ['hard', 'Text'],
       ]
     : isDeep
       ? [
-          ['guided', '3-Ply (Frozen)'],
-          ['blank', '4-Ply (Frozen)'],
-          ['hard', '3–4 Ply (Blank)'],
+          ['guided', '3-Ply'],
+          ['blank', '4-Ply'],
+          ['hard', 'Blank'],
         ]
       : [
           ['guided', '1-Ply'],
           ['blank', '2-Ply'],
-          ['hard', '2-Ply (Blank)'],
+          ['hard', 'Blank'],
         ];
 
   return (
@@ -310,9 +343,10 @@ export function BlindTacticsDrill({
         title={def.title}
         subtitle={
           !summary && current
-            ? `Step ${def.stepCode} · Puzzle ${index + 1} of ${totalPuzzles} · ${current.motif}`
+            ? `Step ${def.stepCode} — Puzzle ${index + 1} of ${totalPuzzles} (${current.motif})`
             : `Step ${def.stepCode}`
         }
+        progress={!summary ? index / Math.max(1, totalPuzzles) : undefined}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -323,7 +357,7 @@ export function BlindTacticsDrill({
           <SessionSummary
             drillId={drillId}
             record={summary}
-            onRepeat={() => resetSession(style)}
+            onRepeat={() => resetSession(style, perspective)}
             onDone={onBack}
             onNextStep={onNextStep}
           />
@@ -332,22 +366,17 @@ export function BlindTacticsDrill({
         current && (
           <DrillStage
             topBar={
-              <div className="flex gap-1 shrink-0">
-                {styleTabs.map(([s, label]) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => resetSession(s)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      style === s
-                        ? 'bg-[var(--accent-ring)] text-white'
-                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <>
+                <SegmentedTabs
+                  options={styleTabs.map(([id, label]) => ({ id, label }))}
+                  value={style}
+                  onChange={(s) => resetSession(s, perspective)}
+                />
+                <SideSwitcher
+                  value={perspective}
+                  onChange={(p) => resetSession(style, p)}
+                />
+              </>
             }
             board={
               phase === 'study' && studyFormat === 'textual' ? (
@@ -394,14 +423,12 @@ export function BlindTacticsDrill({
             }
             panel={
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 sm:p-3 xl:p-4 space-y-1.5 sm:space-y-2">
+                <div className="surface-card rounded-2xl p-2.5 sm:p-3 xl:p-4 space-y-1.5 sm:space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs sm:text-sm font-bold m-0 text-[var(--ink-primary)] truncate">
                       {current.title}
                     </h3>
-                    <span className="text-[11px] text-[var(--ink-muted)] shrink-0">
-                      {targetState.turn === 'w' ? 'White to win' : 'Black to win'}
-                    </span>
+                    <OrientationChip orientation={targetState.turn} compact />
                   </div>
 
                   {phase === 'study' && (
