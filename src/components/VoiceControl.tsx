@@ -12,7 +12,7 @@ interface VoiceControlProps {
 
 export function VoiceControl({
   onTranscript,
-  continuous = false,
+  continuous = true,
   hint = 'Speak move (e.g. "Knight f3", "e4", "recap")',
   compact = false,
   darkSurface = false,
@@ -112,8 +112,11 @@ export function VoiceControl({
           }`}
         >
           {listening ? (
-            <span className="font-semibold text-[var(--accent-coral)]">
-              {interim ? `"${interim}"` : 'Listening...'}
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-coral)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-coral)] animate-pulse shrink-0" />
+              <span className="truncate">
+                {interim ? `"${interim}"` : continuous ? 'Voice active — listening...' : 'Listening...'}
+              </span>
             </span>
           ) : (
             <span>{hint}</span>

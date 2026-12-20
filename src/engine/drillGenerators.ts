@@ -5,14 +5,18 @@ import {
   areOnSameDiagonal,
   areSameColor,
   canKnightReachInTwoMoves,
+  coordsToSquare,
   describeRelativeMove,
   findShortestPath,
   getCollidingSquares,
   getDiagonalRaysFrom,
   getPieceName,
+  getRegionInfo,
+  getSquareColor,
   pieceAttackSquares,
   pieceReachableSquares,
   squareToCoords,
+  type BoardRegionId,
   type RelativeMoveCue,
 } from './chessHelpers';
 
@@ -127,6 +131,149 @@ export function generateBinaryGeometryQuestion(
     explanation: wantReachable
       ? `A knight reaches ${s2} from ${s1} in 2 moves.`
       : `A knight cannot reach ${s2} from ${s1} in exactly 2 moves.`,
+  };
+}
+
+// --- Stage 1: Overlapping Mental Path Tracing ---
+
+export interface PathTraceTask {
+  steps: Square[]; // ordered connected squares (e.g. ['a1', 'b1', 'b2', 'c3'])
+  start: Square;
+  target: Square;
+  targetColor: 'light' | 'dark';
+  overlapSquare: Square | null; // shared junction with previously visited squares
+  stepRelations: Array<'orthogonal' | 'diagonal'>;
+  colorTrailText: string;
+}
+
+/**
+ * Generates an overlapping 1-square connected path (orthogonal flips + diagonal holds)
+ * inside the active board region so consecutive traces knit together into a real visual map.
+ */
+export function generatePathTraceTask(
+  regionId: BoardRegionId,
+  visitedSquares: ReadonlySet<string> = new Set(),
+  prevTarget?: Square,
+  stepMoves = 3,
+): PathTraceTask {
+  const region = getRegionInfo(regionId);
+  const pool = region.squares;
+  const poolSet = new Set<string>(pool);
+
+  const kingNeighborsInPool = (sq: Square): Square[] => {
+    const { file, rank } = squareToCoords(sq);
+    const out: Square[] = [];
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        if (df === 0 && dr === 0) continue;
+        const n = coordsToSquare(file + df, rank + dr);
+        if (n && poolSet.has(n)) out.push(n);
+      }
+    }
+    return out;
+  };
+
+  // Pick a visual anchor for trace #1, then chain from previously mapped junctions so traces overlap
+  const visitedInPool = pool.filter((s) => visitedSquares.has(s));
+  let start: Square;
+  let overlapSquare: Square | null = null;
+
+  if (visitedInPool.length === 0) {
+    start = region.anchorSquares[0] ?? pool[0];
+  } else {
+    const frontier = visitedInPool.filter((sq) =>
+      kingNeighborsInPool(sq).some((n) => !visitedSquares.has(n)),
+    );
+    if (
+      prevTarget &&
+      poolSet.has(prevTarget) &&
+      (frontier.length === 0 || frontier.includes(prevTarget)) &&
+      Math.random() < 0.52
+    ) {
+      start = prevTarget;
+    } else if (frontier.length > 0) {
+      start = pickRandom(frontier);
+    } else {
+      const alt = visitedInPool.filter((s) => s !== prevTarget);
+      start = pickRandom(alt.length > 0 ? alt : visitedInPool);
+    }
+    overlapSquare = start;
+  }
+
+  const steps: Square[] = [start];
+  const stepRelations: Array<'orthogonal' | 'diagonal'> = [];
+  const used = new Set<string>([start]);
+  const startCoords = squareToCoords(start);
+
+  for (let m = 0; m < stepMoves; m++) {
+    const curr = steps[steps.length - 1];
+    const currCoords = squareToCoords(curr);
+    const neighbors = kingNeighborsInPool(curr).filter((n) => !used.has(n));
+    if (neighbors.length === 0) break;
+
+    const hasOrtho = stepRelations.includes('orthogonal');
+    const hasDiag = stepRelations.includes('diagonal');
+
+    let bestScore = -Infinity;
+    let bestSq = neighbors[0];
+
+    for (const cand of neighbors) {
+      const c = squareToCoords(cand);
+      const isDiag = c.file !== currCoords.file && c.rank !== currCoords.rank;
+      let score = Math.random() * 1.6;
+
+      // Strongly pull the trace into unmapped squares so traces cover the whole region
+      if (!visitedSquares.has(cand)) score += 4.2;
+
+      // Cross quadrant boundaries on half-board & full-board traces to fuse quadrants together
+      if (regionId === 'lower-half' || regionId === 'upper-half') {
+        const crossedMidFile = (currCoords.file <= 3 && c.file >= 4) || (currCoords.file >= 4 && c.file <= 3);
+        if (crossedMidFile) score += 3.2;
+      } else if (regionId === 'full') {
+        const crossedMidFile = (currCoords.file <= 3 && c.file >= 4) || (currCoords.file >= 4 && c.file <= 3);
+        const crossedMidRank = (currCoords.rank <= 3 && c.rank >= 4) || (currCoords.rank >= 4 && c.rank <= 3);
+        if (crossedMidFile || crossedMidRank) score += 2.8;
+      }
+
+      // Mix orthogonal (color flip) and diagonal (color hold) moves so parity shortcuts break down
+      if (!hasDiag && isDiag && m >= 1) score += 2.4;
+      if (!hasOrtho && !isDiag && m >= 1) score += 2.4;
+
+      // Gently expand outward from start so the path reads cleanly on the board
+      const distFromStart = Math.max(
+        Math.abs(c.file - startCoords.file),
+        Math.abs(c.rank - startCoords.rank),
+      );
+      if (distFromStart >= m) score += 0.9;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSq = cand;
+      }
+    }
+
+    const bestCoords = squareToCoords(bestSq);
+    const rel: 'orthogonal' | 'diagonal' =
+      bestCoords.file !== currCoords.file && bestCoords.rank !== currCoords.rank
+        ? 'diagonal'
+        : 'orthogonal';
+    steps.push(bestSq);
+    stepRelations.push(rel);
+    used.add(bestSq);
+  }
+
+  const target = steps[steps.length - 1];
+  const targetColor = getSquareColor(target);
+  const colorTrailText = steps.map((s) => `${s} ${getSquareColor(s)}`).join(' → ');
+
+  return {
+    steps,
+    start,
+    target,
+    targetColor,
+    overlapSquare,
+    stepRelations,
+    colorTrailText,
   };
 }
 

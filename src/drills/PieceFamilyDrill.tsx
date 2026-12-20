@@ -666,11 +666,12 @@ export function PieceFamilyDrill({
           board={
             activeTask === 'paint' ? (
               <ChessBoard
-                wireframe
+                wireframe={round >= 1}
+                gridOpacity={round >= 1 ? 0.2 : 1}
                 orientation={roundOrient}
-                revealedColorSquares={painted}
+                revealedColorSquares={round >= 1 ? painted : null}
                 pieces={{ [paintTask.square]: { type: paintTask.piece, color: roundOrient } }}
-                showCoordinates
+                showCoordinates={round === 0}
                 highlightSquares={paintHighlights}
                 onSquareClick={handlePaintTap}
               />
@@ -758,7 +759,9 @@ export function PieceFamilyDrill({
                   <div className="text-[11px] text-[var(--ink-secondary)]">
                     {paintMiss
                       ? `${pieceName} on ${paintTask.square} does not reach ${paintMiss}.`
-                      : 'Board phase: lock in attack rays before going blind.'}
+                      : round >= 1
+                        ? 'Almost-blank grid: paint reach from mental sight before blind walks.'
+                        : 'Full board: lock in attack rays first, then step onto an almost-blank grid.'}
                   </div>
                 </div>
                 <strong className="font-notation text-lg text-[var(--accent-ring)] shrink-0">

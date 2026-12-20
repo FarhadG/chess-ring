@@ -81,7 +81,7 @@ export function LogPage({
   const [checkpointName, setCheckpointName] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteValue, setPasteValue] = useState('');
-  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('q1-board');
+  const [resetDrillTarget, setResetDrillTarget] = useState<DrillId>('board-notation');
   const [resetStageTarget, setResetStageTarget] = useState<StageId>(1);
 
   useEffect(() => {
@@ -111,6 +111,7 @@ export function LogPage({
 
   const coordSessions = sessions.filter(
     (s) =>
+      s.drillId === 'board-notation' ||
       s.drillId === 'q1-board' ||
       s.drillId === 'q1-blind' ||
       s.drillId === 'q2-board' ||

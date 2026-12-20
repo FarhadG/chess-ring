@@ -24,6 +24,7 @@ import {
   generateCollidingPiecesTask,
   generateDiagonalRayTraceTask,
   generatePathfinderTask,
+  generatePathTraceTask,
   generatePieceFootprintPaintTask,
   generatePieceWalkTask,
   generateSnapshotMemoryTask,
@@ -224,26 +225,28 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
     }
   });
 
-  it('enforces the 27-step 4-Quadrant -> Blind -> Expand progression, region scoping, and SRS boxes', () => {
+  it('enforces the 28-step Notation -> Overlapping Path Trace -> Blind progression, region scoping, and SRS boxes', () => {
     expect(STAGES).toHaveLength(6);
-    expect(DRILL_ORDER).toHaveLength(27);
-    expect(DRILL_ORDER[0]).toBe('q1-board');
-    expect(DRILL_ORDER[1]).toBe('q1-blind');
-    expect(DRILL_ORDER[2]).toBe('q2-board');
-    expect(DRILL_ORDER[3]).toBe('half-blind');
-    expect(DRILL_ORDER[4]).toBe('q3-board');
-    expect(DRILL_ORDER[5]).toBe('q3-blind');
-    expect(DRILL_ORDER[6]).toBe('q4-board');
-    expect(DRILL_ORDER[7]).toBe('upper-half-blind');
-    expect(DRILL_ORDER[8]).toBe('full-board');
-    expect(DRILL_ORDER[9]).toBe('full-blind');
-    expect(DRILL_ORDER[26]).toBe('blindfold-game');
+    expect(DRILL_ORDER).toHaveLength(28);
+    expect(DRILL_ORDER[0]).toBe('board-notation');
+    expect(DRILL_ORDER[1]).toBe('q1-board');
+    expect(DRILL_ORDER[2]).toBe('q1-blind');
+    expect(DRILL_ORDER[3]).toBe('q2-board');
+    expect(DRILL_ORDER[4]).toBe('half-blind');
+    expect(DRILL_ORDER[5]).toBe('q3-board');
+    expect(DRILL_ORDER[6]).toBe('q3-blind');
+    expect(DRILL_ORDER[7]).toBe('q4-board');
+    expect(DRILL_ORDER[8]).toBe('upper-half-blind');
+    expect(DRILL_ORDER[9]).toBe('full-board');
+    expect(DRILL_ORDER[10]).toBe('full-blind');
+    expect(DRILL_ORDER[27]).toBe('blindfold-game');
+    expect(getNextStepId('board-notation')).toBe('q1-board');
     expect(getNextStepId('q1-board')).toBe('q1-blind');
     expect(getNextStepId('half-blind')).toBe('q3-board');
     expect(getNextStepId('upper-half-blind')).toBe('full-board');
     expect(getNextStepId('blindfold-game')).toBeNull();
 
-    // Verify region slicing strictly constrains blind prompts to learned squares (all 4 quadrants + halves)
+    // Verify region slicing strictly constrains blind prompts & overlapping path traces
     const q1 = getRegionInfo('q1');
     const q3 = getRegionInfo('q3');
     const q4 = getRegionInfo('q4');
@@ -262,16 +265,47 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
       expect(upperHalf.squares).toContain(generateBinaryGeometryQuestion('square-colors', {}, upperHalf.squares).squares[0]);
     }
 
+    // Verify overlapping path trace stays inside its region, takes legal 1-square King steps, and chains across prompts
+    const visited = new Set<string>();
+    let prevTarget: (typeof ALL_SQUARES)[number] | undefined;
+    for (let t = 0; t < 12; t++) {
+      const trace = generatePathTraceTask('q1', visited, prevTarget, 3);
+      expect(trace.steps).toHaveLength(4);
+      expect(new Set(trace.steps).size).toBe(4);
+      expect(trace.targetColor).toBe(getSquareColor(trace.target));
+      if (t === 0) {
+        expect(trace.start).toBe('a1');
+        expect(trace.overlapSquare).toBeNull();
+      } else {
+        expect(trace.overlapSquare).toBe(trace.start);
+        expect(visited.has(trace.start)).toBe(true);
+      }
+      for (let k = 0; k < trace.steps.length; k++) {
+        expect(q1.squares).toContain(trace.steps[k]);
+        if (k > 0) {
+          const prev = trace.steps[k - 1];
+          const curr = trace.steps[k];
+          const df = Math.abs(curr.charCodeAt(0) - prev.charCodeAt(0));
+          const dr = Math.abs(curr.charCodeAt(1) - prev.charCodeAt(1));
+          expect(Math.max(df, dr)).toBe(1);
+        }
+        visited.add(trace.steps[k]);
+      }
+      prevTarget = trace.target;
+    }
+    // 12 overlapping traces in a 16-square quadrant should map nearly the whole quadrant
+    expect(visited.size).toBeGreaterThanOrEqual(14);
+
     const dayMs = 24 * 60 * 60 * 1000;
     const day1 = new Date('2026-12-19T10:00:00Z').getTime();
 
-    // Fresh Day 1: Step 1 (q1-board) is current; Step 2 (q1-blind) is locked
-    expect(getCurrentStepId([])).toBe('q1-board');
+    // Fresh Day 1: Step 1 (board-notation) is current; Step 2 (q1-board) is locked
+    expect(getCurrentStepId([])).toBe('board-notation');
     const emptyRing = buildDailyRing([], day1);
     expect(emptyRing.filter((b) => b.kind !== 'locked').map((b) => b.drillId)).toEqual([
-      'q1-board',
+      'board-notation',
     ]);
-    expect(emptyRing.some((b) => b.drillId === 'q1-blind' && b.kind === 'locked')).toBe(true);
+    expect(emptyRing.some((b) => b.drillId === 'q1-board' && b.kind === 'locked')).toBe(true);
 
     const mk = (
       drillId: SessionRecord['drillId'],
@@ -293,46 +327,46 @@ describe('Voice parser, verbal narrator, audio sprite, and 6-Ring 3-tier SRS', (
     });
 
     // Fail Step 1 (70% < 85%) -> still on Step 1; Step 2 stays locked
-    const fail1 = mk('q1-board', 1, day1, 0.7, 1700);
+    const fail1 = mk('board-notation', 1, day1, 0.7, 1700);
     const afterFail = computeAllDrillSrs([fail1], day1);
-    expect(afterFail['q1-board'].mastered).toBe(false);
-    expect(afterFail['q1-blind'].unlocked).toBe(false);
+    expect(afterFail['board-notation'].mastered).toBe(false);
+    expect(afterFail['q1-board'].unlocked).toBe(false);
 
-    // Pass Step 1 (90%) -> completes Step 1 into SRS Box 1 (1d) and unlocks Step 2 (q1-blind)
-    const pass1 = mk('q1-board', 1, day1 + 60_000, 0.9, 1400);
+    // Pass Step 1 (90%) -> completes Step 1 into SRS Box 1 (1d) and unlocks Step 2 (q1-board)
+    const pass1 = mk('board-notation', 1, day1 + 60_000, 0.9, 1400);
     const afterPass1 = computeAllDrillSrs([fail1, pass1], day1 + 120_000);
-    expect(afterPass1['q1-board'].mastered).toBe(true);
-    expect(afterPass1['q1-board'].box).toBe(1);
-    expect(afterPass1['q1-board'].intervalDays).toBe(1);
-    expect(afterPass1['q1-blind'].unlocked).toBe(true);
-    expect(getCurrentStepId([fail1, pass1])).toBe('q1-blind');
+    expect(afterPass1['board-notation'].mastered).toBe(true);
+    expect(afterPass1['board-notation'].box).toBe(1);
+    expect(afterPass1['board-notation'].intervalDays).toBe(1);
+    expect(afterPass1['q1-board'].unlocked).toBe(true);
+    expect(getCurrentStepId([fail1, pass1])).toBe('q1-board');
 
     // Day 2: Step 1 surfaces in due spaced reviews
     const day2 = day1 + dayMs;
     const dueDay2 = getDueReviews([fail1, pass1], day2);
-    expect(dueDay2.map((d) => d.drillId)).toEqual(['q1-board']);
+    expect(dueDay2.map((d) => d.drillId)).toEqual(['board-notation']);
 
     // Pass Day 2 review -> Box 2 (3d); lapse on Day 5 -> back to Box 1 (1d)
-    const rev1 = mk('q1-board', 1, day2 + 60_000, 0.95, 1300);
+    const rev1 = mk('board-notation', 1, day2 + 60_000, 0.95, 1300);
     const afterBox2 = computeAllDrillSrs([fail1, pass1, rev1], day2 + 120_000);
-    expect(afterBox2['q1-board'].box).toBe(2);
-    expect(afterBox2['q1-board'].intervalDays).toBe(3);
+    expect(afterBox2['board-notation'].box).toBe(2);
+    expect(afterBox2['board-notation'].intervalDays).toBe(3);
 
     const day5 = day2 + 3 * dayMs;
-    const lapse = mk('q1-board', 1, day5 + 60_000, 0.65, 2400);
+    const lapse = mk('board-notation', 1, day5 + 60_000, 0.65, 2400);
     const afterLapse = computeAllDrillSrs([fail1, pass1, rev1, lapse], day5 + 120_000);
-    expect(afterLapse['q1-board'].box).toBe(1);
+    expect(afterLapse['board-notation'].box).toBe(1);
 
-    // Passing Step 6 (full-blind) closes Stage 1 milestone and unlocks Stage 2 (rook-vision)
-    const s6 = mk('full-blind', 1, day1 + 500_000, 0.9, 1500);
-    const afterS6 = computeAllDrillSrs([pass1, s6], day1 + 600_000);
-    expect(afterS6['rook-vision'].unlocked).toBe(true);
-    const milestones = computeRingMilestones([pass1, s6], '2026-12-19');
+    // Passing Step 11 (full-blind) closes Stage 1 milestone and unlocks Stage 2 (rook-vision)
+    const s11 = mk('full-blind', 1, day1 + 500_000, 0.9, 1500);
+    const afterS11 = computeAllDrillSrs([pass1, s11], day1 + 600_000);
+    expect(afterS11['rook-vision'].unlocked).toBe(true);
+    const milestones = computeRingMilestones([pass1, s11], '2026-12-19');
     expect(milestones[0].closed).toBe(true);
     expect(milestones[0].dayClosed).toBe(1);
 
     // Smart perspective progression: White first -> Black after White pass -> Random after both
-    expect(getRecommendedSide('q1-board', [])).toBe('w');
+    expect(getRecommendedSide('board-notation', [])).toBe('w');
     expect(getRecommendedSide('opening-sprint', [])).toBe('w');
     const passWhiteSprint: SessionRecord = {
       ...mk('opening-sprint', 3, day1, 0.9, 2000),

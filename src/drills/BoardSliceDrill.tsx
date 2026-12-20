@@ -17,7 +17,11 @@ import {
   getSquareVisualAnchor,
   type BoardRegionId,
 } from '../engine/chessHelpers';
-import { pickAdaptiveSquare } from '../engine/drillGenerators';
+import {
+  generatePathTraceTask,
+  pickAdaptiveSquare,
+  type PathTraceTask,
+} from '../engine/drillGenerators';
 import { parseSpokenBinary } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
@@ -29,7 +33,7 @@ import { OrientationChip, SideSwitcher } from '../components/SideSwitcher';
 import { VoiceControl } from '../components/VoiceControl';
 
 type SliceDrillId = 'q1-board' | 'q2-board' | 'q3-board' | 'q4-board' | 'full-board';
-type SubMode = 'guided' | 'find' | 'color-map' | 'paint' | 'fading';
+type SubMode = 'guided' | 'trace' | 'blank' | 'paint';
 
 interface BoardSliceDrillProps {
   drillId: SliceDrillId;
@@ -42,8 +46,10 @@ interface BoardSliceDrillProps {
   onNextStep?: (nextId: DrillId) => void;
 }
 
-const PHASE1_COUNT = 8;
-const TOTAL_GUIDED = 16;
+const QUAD_GUIDED_TOTAL = 15; // 6 wireframe trace -> 5 almost-blank trace -> 4 blank validation
+const QUAD_SINGLE_TOTAL = 12;
+const FULL_GUIDED_TOTAL = 18; // 6 White no-labels -> 6 Black no-labels -> 6 almost-blank both sides
+const FULL_SINGLE_TOTAL = 14;
 
 export function BoardSliceDrill({
   drillId,
@@ -86,39 +92,59 @@ export function BoardSliceDrill({
 
   const [index, setIndex] = useState(0);
   const [correct, setCorrect] = useState(0);
-  const [streak, setStreak] = useState(0);
   const [totalMs, setTotalMs] = useState(0);
   const [mistakes, setMistakes] = useState<string[]>([]);
   const [summary, setSummary] = useState<SessionRecord | null>(null);
 
-  // Active phase inside 'guided':
-  // Quadrant steps (q1..q4): prompts 0..7 = Find in quadrant, prompts 8..15 = Color Map wireframe in quadrant
-  // full-board: prompts 0..7 = Full 64 label-free White's view, prompts 8..15 = Full 64 label-free Black's view
-  const totalPrompts = TOTAL_GUIDED;
+  const totalPrompts = isFullStep
+    ? subMode === 'guided'
+      ? FULL_GUIDED_TOTAL
+      : subMode === 'trace'
+        ? QUAD_SINGLE_TOTAL
+        : FULL_SINGLE_TOTAL
+    : subMode === 'guided'
+      ? QUAD_GUIDED_TOTAL
+      : QUAD_SINGLE_TOTAL;
 
-  const activeTask: 'find' | 'color-map' | 'paint' = useMemo(() => {
+  // Determine exact phase cleanly without changing panel mount structure across color phases
+  const activeTask:
+    | 'find'
+    | 'find-blank'
+    | 'trace-wireframe'
+    | 'trace-ghost'
+    | 'blank-check'
+    | 'paint' = useMemo(() => {
+    if (isFullStep) {
+      if (subMode === 'trace') return index < 6 ? 'trace-wireframe' : 'trace-ghost';
+      if (subMode === 'blank') return 'find-blank';
+      return index < 12 ? 'find' : 'find-blank';
+    }
     if (subMode === 'paint') return 'paint';
-    if (subMode === 'find') return 'find';
-    if (subMode === 'color-map' || subMode === 'fading') return 'color-map';
-    if (isFullStep) return 'find';
-    return index < PHASE1_COUNT ? 'find' : 'color-map';
+    if (subMode === 'trace') return index < 6 ? 'trace-wireframe' : 'trace-ghost';
+    if (subMode === 'blank') return 'blank-check';
+    // Guided quadrant ramp: 0..5 wireframe trace -> 6..10 almost-blank trace -> 11..14 pure blank check
+    if (index < 6) return 'trace-wireframe';
+    if (index < 11) return 'trace-ghost';
+    return 'blank-check';
   }, [index, isFullStep, subMode]);
 
-  const activePool: readonly Square[] = useMemo(() => {
-    if (isFullStep) return ALL_SQUARES;
-    return primaryRegion.squares;
-  }, [isFullStep, primaryRegion.squares]);
+  const isFindFamily = activeTask === 'find' || activeTask === 'find-blank';
+  const isTraceFamily = activeTask === 'trace-wireframe' || activeTask === 'trace-ghost';
 
   const activeRegionOverlay: Set<string> | null = useMemo(() => {
     if (isFullStep) return null;
     return primaryRegionSet;
   }, [isFullStep, primaryRegionSet]);
 
-  const showEdgeCoords = !isFullStep || activeTask === 'color-map';
-
   const [targetSq, setTargetSq] = useState<Square>(() =>
     pickAdaptiveSquare(squareStats, undefined, primaryRegion.squares),
   );
+  const [traceTask, setTraceTask] = useState<PathTraceTask>(() =>
+    generatePathTraceTask(primaryRegionId),
+  );
+  const [traceVisibleCount, setTraceVisibleCount] = useState(1);
+  const [mappedCount, setMappedCount] = useState(0);
+
   const [findFlash, setFindFlash] = useState<Record<string, 'correct' | 'wrong'>>({});
   const [colorEcho, setColorEcho] = useState<{ sq: Square; color: 'light' | 'dark' } | null>(null);
   const [colorFeedback, setColorFeedback] = useState<{
@@ -135,8 +161,16 @@ export function BoardSliceDrill({
 
   const startedAtRef = useRef(Date.now());
   const promptAtRef = useRef(Date.now());
+  const traceDoneAtRef = useRef<number | null>(null);
+  const silentTimersRef = useRef<number[]>([]);
+  const visitedTraceRef = useRef<Set<string>>(new Set());
   const statsRef = useRef(squareStats);
   statsRef.current = squareStats;
+
+  const clearSilentTimers = useCallback(() => {
+    for (const id of silentTimersRef.current) window.clearTimeout(id);
+    silentTimersRef.current = [];
+  }, []);
 
   const speakSq = useCallback(
     (sq: Square) => {
@@ -147,44 +181,122 @@ export function BoardSliceDrill({
     [settings.audioEnabled, settings.speechRate],
   );
 
-  const pickNextFor = useCallback(
-    (nextIdx: number, modeVal: SubMode, prevSq?: string, perspOverride?: PerspectiveMode) => {
-      const pMode = perspOverride ?? perspective;
-      const pool = isFullStep ? ALL_SQUARES : primaryRegion.squares;
-      const sq = pickAdaptiveSquare(statsRef.current, prevSq, pool);
+  const playTraceTask = useCallback(
+    (task: PathTraceTask) => {
+      clearSilentTimers();
+      traceDoneAtRef.current = null;
+      setTraceVisibleCount(1);
 
-      // Step 9 (Full Board): explicit W/B flips immediately; Mix in Guided progresses 8 White -> 8 Black
+      if (settings.audioEnabled) {
+        void soundEngine
+          .speakSquareSequence(task.steps, settings.speechRate, (stepIdx) => {
+            setTraceVisibleCount(stepIdx + 1);
+          })
+          .then(() => {
+            setTraceVisibleCount(task.steps.length);
+            traceDoneAtRef.current = Date.now();
+          });
+      } else {
+        task.steps.forEach((_, stepIdx) => {
+          const id = window.setTimeout(() => {
+            setTraceVisibleCount(stepIdx + 1);
+            if (stepIdx === task.steps.length - 1) {
+              traceDoneAtRef.current = Date.now();
+            }
+          }, stepIdx * 340);
+          silentTimersRef.current.push(id);
+        });
+      }
+    },
+    [clearSilentTimers, settings.audioEnabled, settings.speechRate],
+  );
+
+  const resolveTaskFor = useCallback(
+    (nextIdx: number, modeVal: SubMode): typeof activeTask => {
+      if (isFullStep) {
+        if (modeVal === 'trace') return nextIdx < 6 ? 'trace-wireframe' : 'trace-ghost';
+        if (modeVal === 'blank') return 'find-blank';
+        return nextIdx < 12 ? 'find' : 'find-blank';
+      }
+      if (modeVal === 'paint') return 'paint';
+      if (modeVal === 'trace') return nextIdx < 6 ? 'trace-wireframe' : 'trace-ghost';
+      if (modeVal === 'blank') return 'blank-check';
+      if (nextIdx < 6) return 'trace-wireframe';
+      if (nextIdx < 11) return 'trace-ghost';
+      return 'blank-check';
+    },
+    [isFullStep],
+  );
+
+  const pickNextFor = useCallback(
+    (nextIdx: number, modeVal: SubMode, prevSq?: Square, perspOverride?: PerspectiveMode) => {
+      const pMode = perspOverride ?? perspective;
+      const nextTask = resolveTaskFor(nextIdx, modeVal);
+
       let nextOrient: Color = 'w';
       if (isFullStep) {
         if (pMode === 'w' || pMode === 'b') {
           nextOrient = pMode;
         } else if (modeVal === 'guided') {
-          nextOrient = nextIdx >= PHASE1_COUNT ? 'b' : 'w';
+          if (nextIdx < 6) nextOrient = 'w';
+          else if (nextIdx < 12) nextOrient = 'b';
+          else nextOrient = nextIdx % 2 === 0 ? 'w' : 'b';
         } else {
           nextOrient = Math.random() < 0.5 ? 'w' : 'b';
         }
       }
 
       setOrientation(nextOrient);
-      setTargetSq(sq);
       setFindFlash({});
       setColorFeedback(null);
       promptAtRef.current = Date.now();
-      speakSq(sq);
+
+      if (nextTask === 'trace-wireframe' || nextTask === 'trace-ghost') {
+        const nextTrace = generatePathTraceTask(
+          primaryRegionId,
+          visitedTraceRef.current,
+          prevSq,
+          3,
+        );
+        for (const s of nextTrace.steps) visitedTraceRef.current.add(s);
+        setMappedCount(visitedTraceRef.current.size);
+        setTraceTask(nextTrace);
+        setTargetSq(nextTrace.target);
+        playTraceTask(nextTrace);
+      } else {
+        clearSilentTimers();
+        const pool = isFullStep ? ALL_SQUARES : primaryRegion.squares;
+        const sq = pickAdaptiveSquare(statsRef.current, prevSq, pool);
+        setTargetSq(sq);
+        traceDoneAtRef.current = Date.now();
+        speakSq(sq);
+      }
     },
-    [isFullStep, perspective, primaryRegion.squares, speakSq],
+    [
+      clearSilentTimers,
+      isFullStep,
+      perspective,
+      playTraceTask,
+      primaryRegion.squares,
+      primaryRegionId,
+      resolveTaskFor,
+      speakSq,
+    ],
   );
 
   const resetSession = useCallback(
     (nextMode: SubMode = subMode, nextPersp?: PerspectiveMode) => {
       const pMode = nextPersp ?? (isFullStep ? perspective : 'w');
       void soundEngine.preload();
+      soundEngine.stopSpeech();
+      clearSilentTimers();
+      visitedTraceRef.current = new Set();
+      setMappedCount(0);
       setSubMode(nextMode);
       if (nextPersp) setPerspective(nextPersp);
       setSummary(null);
       setIndex(0);
       setCorrect(0);
-      setStreak(0);
       setTotalMs(0);
       setMistakes([]);
       setFindFlash({});
@@ -199,14 +311,17 @@ export function BoardSliceDrill({
         pickNextFor(0, nextMode, undefined, pMode);
       }
     },
-    [isFullStep, perspective, pickNextFor, subMode],
+    [clearSilentTimers, isFullStep, perspective, pickNextFor, subMode],
   );
 
   useEffect(() => {
     const defaultPersp: PerspectiveMode = isFullStep ? 'random' : 'w';
     setPerspective(defaultPersp);
     resetSession('guided', defaultPersp);
-    return () => soundEngine.stopSpeech();
+    return () => {
+      clearSilentTimers();
+      soundEngine.stopSpeech();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drillId]);
 
@@ -238,7 +353,7 @@ export function BoardSliceDrill({
   );
 
   const handleFindClick = (sq: Square) => {
-    if (summary || activeTask !== 'find' || Object.keys(findFlash).length > 0) return;
+    if (summary || !isFindFamily || Object.keys(findFlash).length > 0) return;
     const elapsed = Date.now() - promptAtRef.current;
     const isRight = sq === targetSq;
     onRecordSquare(targetSq, isRight, elapsed);
@@ -267,28 +382,39 @@ export function BoardSliceDrill({
 
   const submitColorAnswer = useCallback(
     (choseLight: boolean) => {
-      if (summary || activeTask !== 'color-map' || colorFeedback) return;
-      const elapsed = Date.now() - promptAtRef.current;
-      const anchor = getSquareVisualAnchor(targetSq);
-      const ok = choseLight === (anchor.color === 'light');
-      onRecordSquare(targetSq, ok, elapsed);
+      if (summary || isFindFamily || activeTask === 'paint' || colorFeedback) return;
+      soundEngine.stopSpeech();
+      clearSilentTimers();
+
+      const now = Date.now();
+      const elapsed = isTraceFamily
+        ? traceDoneAtRef.current !== null
+          ? Math.max(250, now - traceDoneAtRef.current)
+          : Math.min(900, Math.max(300, now - promptAtRef.current))
+        : now - promptAtRef.current;
+
+      const sq = isTraceFamily ? traceTask.target : targetSq;
+      const expectedLight = getSquareColor(sq) === 'light';
+      const ok = choseLight === expectedLight;
+      onRecordSquare(sq, ok, elapsed);
       if (settings.soundEffectsEnabled) soundEngine.playChime(ok ? 'correct' : 'wrong');
 
       const nextCorrect = correct + (ok ? 1 : 0);
-      const nextStreak = ok ? streak + 1 : 0;
       const nextMs = totalMs + elapsed;
       const nextIdx = index + 1;
-      const nextMistakes = ok ? mistakes : [...mistakes, anchor.explanation];
+      const anchor = getSquareVisualAnchor(sq);
+      const explanation = isTraceFamily ? traceTask.colorTrailText : anchor.explanation;
+      const nextMistakes = ok ? mistakes : [...mistakes, explanation];
 
+      setTraceVisibleCount(traceTask.steps.length);
       setCorrect(nextCorrect);
-      setStreak(nextStreak);
       setTotalMs(nextMs);
       setMistakes(nextMistakes);
       setColorFeedback({
         ok,
-        square: targetSq,
-        explanation: anchor.explanation,
-        anchorSquares: anchor.anchorSquares,
+        square: sq,
+        explanation,
+        anchorSquares: isTraceFamily ? traceTask.steps : anchor.anchorSquares,
       });
 
       window.setTimeout(() => {
@@ -296,26 +422,29 @@ export function BoardSliceDrill({
           finishSession(totalPrompts, nextCorrect, nextMs, nextMistakes);
         } else {
           setIndex(nextIdx);
-          pickNextFor(nextIdx, subMode, targetSq);
+          pickNextFor(nextIdx, subMode, sq);
         }
-      }, ok ? 950 : 1650);
+      }, ok ? 1050 : 1750);
     },
     [
       activeTask,
+      clearSilentTimers,
       colorFeedback,
       correct,
       finishSession,
       index,
+      isFindFamily,
+      isTraceFamily,
       mistakes,
       onRecordSquare,
       pickNextFor,
       settings.soundEffectsEnabled,
-      streak,
       subMode,
       summary,
       targetSq,
       totalMs,
       totalPrompts,
+      traceTask,
     ],
   );
 
@@ -357,97 +486,154 @@ export function BoardSliceDrill({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (summary || activeTask !== 'color-map' || colorFeedback) return;
+      if (summary || isFindFamily || activeTask === 'paint' || colorFeedback) return;
       const k = e.key.toLowerCase();
       if (k === 'd' || k === 'arrowleft') submitColorAnswer(false);
       if (k === 'l' || k === 'arrowright') submitColorAnswer(true);
-      if (k === 'r') speakSq(targetSq);
+      if (k === 'r') {
+        if (isTraceFamily) playTraceTask(traceTask);
+        else speakSq(targetSq);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeTask, colorFeedback, speakSq, submitColorAnswer, summary, targetSq]);
+  }, [
+    activeTask,
+    colorFeedback,
+    isFindFamily,
+    isTraceFamily,
+    playTraceTask,
+    speakSq,
+    submitColorAnswer,
+    summary,
+    targetSq,
+    traceTask,
+  ]);
 
   const handleVoice = useCallback(
     (raw: string) => {
-      if (activeTask !== 'color-map') return;
+      if (isFindFamily || activeTask === 'paint') return;
       const parsed = parseSpokenBinary(raw, 'color');
       if (parsed !== null) submitColorAnswer(parsed);
     },
-    [activeTask, submitColorAnswer],
+    [activeTask, isFindFamily, submitColorAnswer],
   );
 
-  const gridOpacity =
-    subMode === 'fading' ? Math.max(0.08, 0.72 - streak * 0.085) : 1;
-
   const revealedColorSquares = useMemo(() => {
+    if (activeTask === 'find') return null;
+    if (activeTask === 'find-blank') {
+      const keys = Object.keys(findFlash);
+      return keys.length > 0 ? new Set<string>(keys) : new Set<string>();
+    }
     const set = new Set<string>();
     if (activeTask === 'paint') {
       for (const s of paintedDark) set.add(s);
       if (paintMissSq) set.add(paintMissSq);
       return set;
     }
-    if (activeTask === 'color-map' && colorFeedback) {
-      if (subMode !== 'fading') {
-        for (const s of activePool) set.add(s);
-      } else {
-        set.add(colorFeedback.square);
-        for (const a of colorFeedback.anchorSquares) set.add(a);
+    if (activeTask === 'trace-wireframe') {
+      // Reveal starting launching tile so visual color starts from sight, not parity math
+      set.add(traceTask.start);
+      if (colorFeedback) {
+        for (const s of primaryRegion.squares) set.add(s);
       }
+      return set;
+    }
+    if (activeTask === 'trace-ghost') {
+      if (colorFeedback) {
+        for (const s of traceTask.steps) set.add(s);
+        if (!isFullStep) {
+          for (const s of primaryRegion.squares) set.add(s);
+        }
+      }
+      return set;
+    }
+    if (activeTask === 'blank-check' && colorFeedback) {
+      for (const s of primaryRegion.squares) set.add(s);
+      return set;
     }
     return set;
-  }, [activePool, activeTask, colorFeedback, paintMissSq, paintedDark, subMode]);
+  }, [
+    activeTask,
+    colorFeedback,
+    findFlash,
+    isFullStep,
+    paintMissSq,
+    paintedDark,
+    primaryRegion.squares,
+    traceTask,
+  ]);
 
   const boardHighlights = useMemo(() => {
-    if (activeTask === 'find') return findFlash;
+    if (isFindFamily) return findFlash;
     const map: Record<string, 'prompt' | 'anchor' | 'correct' | 'wrong'> = {};
     if (activeTask === 'paint') {
       for (const a of primaryRegion.anchorSquares) map[a] = 'anchor';
       if (paintMissSq) map[paintMissSq] = 'wrong';
       return map;
     }
-    if (!colorFeedback && subMode !== 'fading') {
-      for (const a of primaryRegion.anchorSquares) map[a] = 'anchor';
-    }
     if (colorFeedback) {
       map[colorFeedback.square] = colorFeedback.ok ? 'correct' : 'wrong';
-    } else {
-      map[targetSq] = 'prompt';
+    } else if (isTraceFamily) {
+      if (traceVisibleCount >= traceTask.steps.length) {
+        map[traceTask.target] = 'prompt';
+      }
+    } else if (activeTask === 'blank-check') {
+      for (const a of primaryRegion.anchorSquares) map[a] = 'anchor';
     }
     return map;
   }, [
     activeTask,
     colorFeedback,
     findFlash,
+    isFindFamily,
+    isTraceFamily,
     paintMissSq,
     primaryRegion.anchorSquares,
-    subMode,
-    targetSq,
+    traceTask,
+    traceVisibleCount,
   ]);
 
   const modeTabs: Array<[SubMode, string]> = isFullStep
     ? [
         ['guided', 'White → Black'],
-        ['color-map', 'Color 64'],
-        ['fading', 'Fade'],
+        ['trace', 'Trace 64'],
+        ['blank', 'Blank 64'],
       ]
     : [
-        ['guided', 'Find → Color'],
-        ['find', 'Find'],
-        ['color-map', 'Color Map'],
-        ['paint', 'Paint Dark'],
+        ['guided', 'Progressive'],
+        ['trace', 'Trace'],
+        ['blank', 'Blank'],
+        ['paint', 'Paint'],
       ];
 
   const phaseLabel =
     activeTask === 'paint'
       ? `Paint ${primaryRegion.rangeLabel} · ${paintedDark.size}/${darkTargets.length}`
       : activeTask === 'find'
-        ? `Find square · ${index + 1}/${totalPrompts}`
-        : `Color map · ${index + 1}/${totalPrompts}`;
+        ? `${orientation === 'b' ? 'Black view' : 'White view'} · ${index + 1}/${totalPrompts}`
+        : activeTask === 'find-blank'
+          ? `Almost-blank · ${index + 1}/${totalPrompts}`
+          : activeTask === 'trace-wireframe'
+            ? `Wireframe trace · ${index + 1}/${totalPrompts}`
+            : activeTask === 'trace-ghost'
+              ? `Almost-blank trace · ${index + 1}/${totalPrompts}`
+              : `Blank check · ${index + 1}/${totalPrompts}`;
 
   const progressRatio =
     activeTask === 'paint'
       ? paintedDark.size / Math.max(1, darkTargets.length)
       : index / Math.max(1, totalPrompts);
+
+  const showHiddenBoard = activeTask === 'blank-check' && !colorFeedback;
+  const boardWireframe =
+    activeTask === 'find-blank' ||
+    activeTask === 'trace-wireframe' ||
+    activeTask === 'trace-ghost' ||
+    activeTask === 'paint';
+  const boardGridOpacity =
+    activeTask === 'find-blank' || activeTask === 'trace-ghost' ? 0.18 : 1;
+  const showCoords = activeTask === 'trace-wireframe' || activeTask === 'paint' || activeTask === 'blank-check';
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
@@ -490,21 +676,25 @@ export function BoardSliceDrill({
           }
           board={
             <ChessBoard
-              wireframe={activeTask !== 'find'}
-              gridOpacity={gridOpacity}
+              hiddenSurface={showHiddenBoard}
+              hiddenLabel={`Picture ${primaryRegion.rangeLabel} — call ${targetSq}`}
+              wireframe={boardWireframe}
+              gridOpacity={boardGridOpacity}
               activeRegion={activeRegionOverlay}
-              revealedColorSquares={activeTask === 'find' ? null : revealedColorSquares}
+              revealedColorSquares={revealedColorSquares}
+              tracePath={isTraceFamily ? traceTask.steps : null}
+              traceVisibleCount={traceVisibleCount}
               orientation={orientation}
-              showCoordinates={showEdgeCoords}
+              showCoordinates={showCoords}
               highlightSquares={boardHighlights}
               onSquareClick={
-                activeTask === 'find'
+                isFindFamily
                   ? handleFindClick
                   : activeTask === 'paint'
                     ? handlePaintClick
                     : undefined
               }
-              interactive={activeTask === 'find' || activeTask === 'paint'}
+              interactive={isFindFamily || activeTask === 'paint'}
             />
           }
           panel={
@@ -524,7 +714,7 @@ export function BoardSliceDrill({
                   {paintedDark.size}/{darkTargets.length}
                 </div>
               </div>
-            ) : activeTask === 'find' ? (
+            ) : isFindFamily ? (
               <div className="surface-card rounded-2xl px-4 py-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -534,9 +724,11 @@ export function BoardSliceDrill({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                          Tap square ({isFullStep ? 'no labels' : primaryRegion.rangeLabel})
+                          {activeTask === 'find-blank'
+                            ? 'Tap square (almost-blank grid)'
+                            : 'Tap square (no labels)'}
                         </span>
-                        {isFullStep && <OrientationChip orientation={orientation} compact />}
+                        <OrientationChip orientation={orientation} compact />
                       </div>
                       <div className="h-4 flex items-center text-[11px] text-[var(--ink-muted)] mt-0.5">
                         {colorEcho ? (
@@ -572,30 +764,71 @@ export function BoardSliceDrill({
               <>
                 <div className="surface-card rounded-2xl px-3.5 py-2.5 xl:p-4 space-y-1.5 xl:space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
-                        {targetSq}
-                      </span>
-                      <div className="text-xs xl:text-sm text-[var(--ink-secondary)] leading-tight min-w-0">
-                        <div className="font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
-                          <span>Dark or Light?</span>
-                          {isFullStep && <OrientationChip orientation={orientation} compact />}
-                        </div>
-                        <div className="text-[11px] xl:text-xs text-[var(--ink-muted)] mt-0.5">
-                          {subMode === 'fading'
-                            ? `Grid ${Math.round(gridOpacity * 100)}%`
-                            : `Anchor: ${primaryRegion.anchorSquares.join(', ')} dark`}
-                        </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] xl:text-xs font-semibold text-[var(--ink-primary)]">
+                          {activeTask === 'trace-wireframe'
+                            ? 'Trace path — landing color?'
+                            : activeTask === 'trace-ghost'
+                              ? 'Almost-blank trace — landing color?'
+                              : 'Blank check — Dark or Light?'}
+                        </span>
+                        {isFullStep && <OrientationChip orientation={orientation} compact />}
+                        {isTraceFamily && (
+                          <span className="font-notation text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                            {traceTask.overlapSquare
+                              ? `Overlaps ${traceTask.overlapSquare} · ${mappedCount}/${primaryRegion.squares.length}`
+                              : `Anchor ${traceTask.start} dark`}
+                          </span>
+                        )}
                       </div>
+
+                      {isTraceFamily ? (
+                        <div className="flex items-center gap-1 flex-wrap mt-1.5">
+                          {traceTask.steps.map((sq, sIdx) => {
+                            const isTarget = sIdx === traceTask.steps.length - 1;
+                            const isLit = sIdx < traceVisibleCount;
+                            const isCurrent = sIdx === traceVisibleCount - 1;
+                            return (
+                              <div key={`${sq}-${sIdx}`} className="flex items-center gap-1">
+                                <span
+                                  className={`font-notation text-sm sm:text-base xl:text-lg font-bold px-2 py-0.5 rounded-lg border transition-colors ${
+                                    isTarget
+                                      ? isLit
+                                        ? 'bg-[var(--accent-amber-soft)] text-[var(--ink-primary)] border-[#D97706]'
+                                        : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
+                                      : isCurrent
+                                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[var(--accent-ring)]'
+                                        : isLit
+                                          ? 'bg-[var(--surface-subtle)] text-[var(--ink-primary)] border-[var(--border-subtle)]'
+                                          : 'bg-transparent text-[var(--ink-muted)] border-transparent'
+                                  }`}
+                                >
+                                  {sq}
+                                  {isTarget ? '?' : ''}
+                                </span>
+                                {!isTarget && (
+                                  <span className="text-[11px] text-[var(--ink-muted)]">→</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none mt-1">
+                          {targetSq}
+                        </div>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span className="font-notation text-xs xl:text-sm font-semibold text-[var(--ink-secondary)]">
                         {correct}/{index}
                       </span>
                       <button
                         type="button"
-                        onClick={() => speakSq(targetSq)}
-                        aria-label="Repeat square"
+                        onClick={() => (isTraceFamily ? playTraceTask(traceTask) : speakSq(targetSq))}
+                        aria-label="Replay audio"
                         className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer"
                       >
                         <Volume2 className="w-4 h-4" />
@@ -617,7 +850,11 @@ export function BoardSliceDrill({
                       </div>
                     ) : (
                       <span className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
-                        Amber outline marks the square; color reveals after you answer.
+                        {activeTask === 'trace-wireframe'
+                          ? 'Orthogonal step flips color; diagonal keeps color.'
+                          : activeTask === 'trace-ghost'
+                            ? 'Grid faded — follow the trail from your mental map.'
+                            : 'No board shown — answer and the board confirms in place.'}
                       </span>
                     )}
                   </div>
@@ -647,7 +884,7 @@ export function BoardSliceDrill({
                 <VoiceControl
                   compact
                   onTranscript={handleVoice}
-                  hint='Say "Dark" or "Light" (D / L)'
+                  hint='Say "Dark" or "Light" — stays on for this exercise'
                 />
               </>
             )

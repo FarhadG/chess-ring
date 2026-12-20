@@ -55,6 +55,16 @@ export function SessionSummary({
   const oppositeSide: Color | null =
     record.perspective === 'w' ? 'b' : record.perspective === 'b' ? 'w' : null;
 
+  // Non-blocking sight-speed signal for Stage 1 board drills (<1.2s = direct sight, >1.8s = likely calculating)
+  const sightSignal =
+    def.stage === 1 && !isGameRecord
+      ? record.avgResponseMs <= 1200
+        ? { label: 'Instant sight (<1.2s)', tone: 'ring' as const }
+        : record.avgResponseMs <= 1800
+          ? { label: 'Steady visual recall', tone: 'neutral' as const }
+          : { label: 'Slow — check if calculating (>1.8s)', tone: 'amber' as const }
+      : null;
+
   let headlineNote = `Goal to pass: ${def.mastery.description}.`;
   if (passed && !nextDrill) {
     headlineNote = `You completed Step ${DRILL_ORDER.length} — full blindfold milestone logged in your 90-Day Log.`;
@@ -83,6 +93,19 @@ export function SessionSummary({
                     : record.perspective === 'b'
                       ? 'Black'
                       : 'White & Black'}
+                </span>
+              )}
+              {sightSignal && (
+                <span
+                  className={`inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    sightSignal.tone === 'ring'
+                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                      : sightSignal.tone === 'amber'
+                        ? 'bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]'
+                        : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {sightSignal.label}
                 </span>
               )}
             </div>

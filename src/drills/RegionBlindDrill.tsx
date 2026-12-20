@@ -19,8 +19,10 @@ import {
 import {
   generateBinaryGeometryQuestion,
   generateDiagonalRayTraceTask,
+  generatePathTraceTask,
   type BinaryGeometryQuestion,
   type DiagonalRayTraceTask,
+  type PathTraceTask,
 } from '../engine/drillGenerators';
 import { parseSpokenBinary } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
@@ -38,7 +40,7 @@ type BlindSliceDrillId =
   | 'q3-blind'
   | 'upper-half-blind'
   | 'full-blind';
-type BlindSubMode = 'colors' | 'same-color' | 'diagonals' | 'ray-trace';
+type BlindSubMode = 'trace' | 'colors' | 'same-color' | 'diagonals' | 'ray-trace';
 
 interface RegionBlindDrillProps {
   drillId: BlindSliceDrillId;
@@ -51,7 +53,8 @@ interface RegionBlindDrillProps {
   onNextStep?: (nextId: DrillId) => void;
 }
 
-const TOTAL = 14;
+const TRACE_TOTAL = 12;
+const QUICK_TOTAL = 14;
 
 export function RegionBlindDrill({
   drillId,
@@ -81,7 +84,7 @@ export function RegionBlindDrill({
   );
 
   const isFullBlind = drillId === 'full-blind';
-  const [subMode, setSubMode] = useState<BlindSubMode>('colors');
+  const [subMode, setSubMode] = useState<BlindSubMode>('trace');
   const [perspective, setPerspective] = useState<PerspectiveMode>(() =>
     isFullBlind ? 'random' : 'w',
   );
@@ -94,6 +97,12 @@ export function RegionBlindDrill({
       !isFullBlind ? 'w' : p === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : p,
     [isFullBlind],
   );
+
+  const [traceTask, setTraceTask] = useState<PathTraceTask>(() =>
+    generatePathTraceTask(regionId),
+  );
+  const [traceStepCount, setTraceStepCount] = useState(1);
+  const [mappedCount, setMappedCount] = useState(0);
 
   const [question, setQuestion] = useState<BinaryGeometryQuestion>(() =>
     generateBinaryGeometryQuestion('square-colors', squareStats, region.squares),
@@ -110,22 +119,65 @@ export function RegionBlindDrill({
     text: string;
     squares: string[];
     highlightRay?: Square[];
+    tracePath?: Square[];
     tapped?: Square;
   } | null>(null);
   const [summary, setSummary] = useState<SessionRecord | null>(null);
 
   const startedAtRef = useRef(Date.now());
   const promptAtRef = useRef(Date.now());
+  const traceDoneAtRef = useRef<number | null>(null);
+  const silentTimersRef = useRef<number[]>([]);
+  const visitedTraceRef = useRef<Set<string>>(new Set());
   const statsRef = useRef(squareStats);
   statsRef.current = squareStats;
 
-  const isColorMode = subMode === 'colors';
+  const totalPrompts = subMode === 'trace' ? TRACE_TOTAL : QUICK_TOTAL;
+  const isColorMode = subMode === 'trace' || subMode === 'colors';
+
+  const clearSilentTimers = useCallback(() => {
+    for (const id of silentTimersRef.current) window.clearTimeout(id);
+    silentTimersRef.current = [];
+  }, []);
 
   const promptTypeFor = (m: BlindSubMode): BinaryGeometryQuestion['promptType'] =>
     m === 'same-color' ? 'same-color' : m === 'diagonals' ? 'same-diagonal' : 'square-colors';
 
   const speakCurrent = useCallback(
-    (m: BlindSubMode, q: BinaryGeometryQuestion, rTask: DiagonalRayTraceTask) => {
+    (
+      m: BlindSubMode,
+      q: BinaryGeometryQuestion,
+      rTask: DiagonalRayTraceTask,
+      tTask: PathTraceTask,
+    ) => {
+      clearSilentTimers();
+      if (m === 'trace') {
+        traceDoneAtRef.current = null;
+        setTraceStepCount(1);
+        if (settings.audioEnabled) {
+          void soundEngine
+            .speakSquareSequence(tTask.steps, settings.speechRate, (stepIdx) => {
+              setTraceStepCount(stepIdx + 1);
+            })
+            .then(() => {
+              setTraceStepCount(tTask.steps.length);
+              traceDoneAtRef.current = Date.now();
+            });
+        } else {
+          tTask.steps.forEach((_, stepIdx) => {
+            const id = window.setTimeout(() => {
+              setTraceStepCount(stepIdx + 1);
+              if (stepIdx === tTask.steps.length - 1) {
+                traceDoneAtRef.current = Date.now();
+              }
+            }, stepIdx * 340);
+            silentTimersRef.current.push(id);
+          });
+        }
+        return;
+      }
+
+      traceDoneAtRef.current = Date.now();
       if (!settings.audioEnabled) return;
       if (m === 'ray-trace') {
         const dirClip = `dir_${rTask.direction.replace('-', '_')}`;
@@ -136,14 +188,18 @@ export function RegionBlindDrill({
         void soundEngine.speakTwoSquares(q.squares[0], q.squares[1], settings.speechRate);
       }
     },
-    [settings.audioEnabled, settings.speechRate],
+    [clearSilentTimers, settings.audioEnabled, settings.speechRate],
   );
 
   const resetSession = useCallback(
-    (nextMode: BlindSubMode = 'colors', nextPersp?: PerspectiveMode) => {
+    (nextMode: BlindSubMode = 'trace', nextPersp?: PerspectiveMode) => {
       const pMode = nextPersp ?? (isFullBlind ? perspective : 'w');
       const orient = resolveOrient(pMode);
       void soundEngine.preload();
+      soundEngine.stopSpeech();
+      clearSilentTimers();
+      visitedTraceRef.current = new Set();
+
       setSubMode(nextMode);
       if (nextPersp) setPerspective(nextPersp);
       setOrientation(orient);
@@ -156,26 +212,38 @@ export function RegionBlindDrill({
       setEyesClosed(false);
       startedAtRef.current = Date.now();
       promptAtRef.current = Date.now();
+
+      const nextTrace = generatePathTraceTask(regionId, visitedTraceRef.current);
+      if (nextMode === 'trace') {
+        for (const s of nextTrace.steps) visitedTraceRef.current.add(s);
+        setMappedCount(visitedTraceRef.current.size);
+      } else {
+        setMappedCount(0);
+      }
       const q = generateBinaryGeometryQuestion(promptTypeFor(nextMode), statsRef.current, region.squares);
       const rTask = generateDiagonalRayTraceTask(orient);
+      setTraceTask(nextTrace);
       setQuestion(q);
       setRayTask(rTask);
-      speakCurrent(nextMode, q, rTask);
+      speakCurrent(nextMode, q, rTask, nextTrace);
     },
-    [isFullBlind, perspective, region.squares, resolveOrient, speakCurrent],
+    [clearSilentTimers, isFullBlind, perspective, region.squares, regionId, resolveOrient, speakCurrent],
   );
 
   useEffect(() => {
     const defaultPersp: PerspectiveMode = isFullBlind ? 'random' : 'w';
     setPerspective(defaultPersp);
-    resetSession('colors', defaultPersp);
-    return () => soundEngine.stopSpeech();
+    resetSession('trace', defaultPersp);
+    return () => {
+      clearSilentTimers();
+      soundEngine.stopSpeech();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drillId]);
 
   const advance = useCallback(
-    (nextCorrect: number, nextMs: number, nextIdx: number, nextMistakes: string[], prevSq?: string) => {
-      if (nextIdx >= TOTAL) {
+    (nextCorrect: number, nextMs: number, nextIdx: number, nextMistakes: string[], prevSq?: Square) => {
+      if (nextIdx >= totalPrompts) {
         const rec: SessionRecord = {
           id: crypto.randomUUID(),
           drillId,
@@ -183,10 +251,10 @@ export function RegionBlindDrill({
           startedAt: startedAtRef.current,
           completedAt: Date.now(),
           durationSec: Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
-          attempts: TOTAL,
+          attempts: totalPrompts,
           correct: nextCorrect,
-          accuracy: nextCorrect / TOTAL,
-          avgResponseMs: Math.round(nextMs / TOTAL),
+          accuracy: nextCorrect / totalPrompts,
+          avgResponseMs: Math.round(nextMs / totalPrompts),
           perspective: !isFullBlind ? 'w' : perspective === 'random' ? 'mixed' : perspective,
           mistakeNotes: nextMistakes,
         };
@@ -195,6 +263,14 @@ export function RegionBlindDrill({
         return;
       }
       const nextOrient = resolveOrient(perspective);
+      const nextTrace =
+        subMode === 'trace'
+          ? generatePathTraceTask(regionId, visitedTraceRef.current, prevSq, 3)
+          : traceTask;
+      if (subMode === 'trace') {
+        for (const s of nextTrace.steps) visitedTraceRef.current.add(s);
+        setMappedCount(visitedTraceRef.current.size);
+      }
       const nextQ = generateBinaryGeometryQuestion(
         promptTypeFor(subMode),
         statsRef.current,
@@ -203,21 +279,52 @@ export function RegionBlindDrill({
       );
       const nextR = generateDiagonalRayTraceTask(nextOrient);
       setOrientation(nextOrient);
+      setTraceTask(nextTrace);
       setQuestion(nextQ);
       setRayTask(nextR);
       setFeedback(null);
       promptAtRef.current = Date.now();
-      speakCurrent(subMode, nextQ, nextR);
+      speakCurrent(subMode, nextQ, nextR, nextTrace);
     },
-    [drillId, isFullBlind, onComplete, perspective, region.squares, resolveOrient, speakCurrent, subMode],
+    [
+      drillId,
+      isFullBlind,
+      onComplete,
+      perspective,
+      region.squares,
+      regionId,
+      resolveOrient,
+      speakCurrent,
+      subMode,
+      totalPrompts,
+      traceTask,
+    ],
   );
 
   const submitBinary = useCallback(
     (choice: boolean) => {
       if (summary || feedback || subMode === 'ray-trace') return;
-      const elapsed = Date.now() - promptAtRef.current;
-      const ok = choice === question.expected;
-      for (const sq of question.squares) onRecordSquare(sq, ok, elapsed);
+      soundEngine.stopSpeech();
+      clearSilentTimers();
+
+      const now = Date.now();
+      const elapsed =
+        subMode === 'trace'
+          ? traceDoneAtRef.current !== null
+            ? Math.max(250, now - traceDoneAtRef.current)
+            : Math.min(900, Math.max(300, now - promptAtRef.current))
+          : now - promptAtRef.current;
+
+      const expected =
+        subMode === 'trace' ? traceTask.targetColor === 'light' : question.expected;
+      const ok = choice === expected;
+
+      if (subMode === 'trace') {
+        onRecordSquare(traceTask.target, ok, elapsed);
+        setTraceStepCount(traceTask.steps.length);
+      } else {
+        for (const sq of question.squares) onRecordSquare(sq, ok, elapsed);
+      }
 
       if (settings.soundEffectsEnabled) soundEngine.playChime(ok ? 'correct' : 'wrong');
       else if (eyesClosed && settings.audioEnabled) {
@@ -227,8 +334,13 @@ export function RegionBlindDrill({
       const nextCorrect = correct + (ok ? 1 : 0);
       const nextMs = totalMs + elapsed;
       const nextIdx = index + 1;
-      const anchor = isColorMode ? getSquareVisualAnchor(question.squares[0]) : null;
-      const explanation = anchor ? anchor.explanation : question.explanation;
+      const anchor = subMode === 'colors' ? getSquareVisualAnchor(question.squares[0]) : null;
+      const explanation =
+        subMode === 'trace'
+          ? traceTask.colorTrailText
+          : anchor
+            ? anchor.explanation
+            : question.explanation;
       const nextMistakes = ok ? mistakes : [...mistakes, explanation];
       const diagRay =
         subMode === 'diagonals' && question.squares.length === 2
@@ -242,23 +354,25 @@ export function RegionBlindDrill({
       setFeedback({
         ok,
         text: explanation,
-        squares: [...question.squares],
+        squares: subMode === 'trace' ? [traceTask.target] : [...question.squares],
         highlightRay: diagRay && diagRay.length > 0 ? diagRay : undefined,
+        tracePath: subMode === 'trace' ? traceTask.steps : undefined,
       });
 
-      const pause = ok ? (alwaysRevealBoard && !eyesClosed ? 950 : 520) : 1550;
+      const pause = ok ? (alwaysRevealBoard && !eyesClosed ? 1050 : 560) : 1750;
+      const prevSq = subMode === 'trace' ? traceTask.target : question.squares[0];
       window.setTimeout(() => {
-        advance(nextCorrect, nextMs, nextIdx, nextMistakes, question.squares[0]);
+        advance(nextCorrect, nextMs, nextIdx, nextMistakes, prevSq);
       }, pause);
     },
     [
       advance,
       alwaysRevealBoard,
+      clearSilentTimers,
       correct,
       eyesClosed,
       feedback,
       index,
-      isColorMode,
       mistakes,
       onRecordSquare,
       question,
@@ -268,6 +382,7 @@ export function RegionBlindDrill({
       subMode,
       summary,
       totalMs,
+      traceTask,
     ],
   );
 
@@ -313,11 +428,11 @@ export function RegionBlindDrill({
         if (k === 'n' || k === 'arrowleft') submitBinary(false);
         if (k === 'y' || k === 'arrowright') submitBinary(true);
       }
-      if (k === 'r') speakCurrent(subMode, question, rayTask);
+      if (k === 'r') speakCurrent(subMode, question, rayTask, traceTask);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [feedback, isColorMode, question, rayTask, speakCurrent, subMode, submitBinary, summary]);
+  }, [feedback, isColorMode, question, rayTask, speakCurrent, subMode, submitBinary, summary, traceTask]);
 
   const handleVoice = useCallback(
     (raw: string) => {
@@ -331,11 +446,13 @@ export function RegionBlindDrill({
   const leftLabel = isColorMode ? 'Dark' : 'No';
   const rightLabel = isColorMode ? 'Light' : 'Yes';
   const promptLead =
-    subMode === 'colors'
-      ? `No board (${region.rangeLabel}) — what color is this square?`
-      : subMode === 'same-color'
-        ? `No board (${region.rangeLabel}) — same color?`
-        : 'Can a bishop connect these in one move?';
+    subMode === 'trace'
+      ? `No board (${region.rangeLabel}) — trace path, call landing color`
+      : subMode === 'colors'
+        ? `No board (${region.rangeLabel}) — what color is this square?`
+        : subMode === 'same-color'
+          ? `No board (${region.rangeLabel}) — same color?`
+          : 'Can a bishop connect these in one move?';
 
   if (summary) {
     return (
@@ -365,7 +482,7 @@ export function RegionBlindDrill({
       <div className="h-[100dvh] flex flex-col overflow-hidden bg-[#18221D] text-[#F1F5F2]">
         <DrillHeader
           title={`${def.shortTitle} · Eyes closed`}
-          subtitle={`${region.rangeLabel} · ${index + 1}/${TOTAL} · Left (${leftLabel}) / Right (${rightLabel})`}
+          subtitle={`${region.rangeLabel} · ${index + 1}/${totalPrompts} · Left (${leftLabel}) / Right (${rightLabel})`}
           onBack={onBack}
           audioEnabled={settings.audioEnabled}
           onToggleAudio={onToggleAudio}
@@ -376,7 +493,7 @@ export function RegionBlindDrill({
         <div className="shrink-0 px-3 py-2 flex items-center justify-between border-b border-[#26352E]">
           <button
             type="button"
-            onClick={() => speakCurrent(subMode, question, rayTask)}
+            onClick={() => speakCurrent(subMode, question, rayTask, traceTask)}
             className="inline-flex items-center gap-1.5 text-xs text-[#D7E2DC] px-3 py-1.5 rounded-lg bg-[#23322B] cursor-pointer"
           >
             <Volume2 className="w-3.5 h-3.5 animate-audio-pulse" />
@@ -410,7 +527,7 @@ export function RegionBlindDrill({
             onTranscript={handleVoice}
             continuous
             darkSurface
-            hint={isColorMode ? 'Say "Dark" or "Light"' : 'Say "Yes" or "No"'}
+            hint={isColorMode ? 'Say "Dark" or "Light" — stays active' : 'Say "Yes" or "No" — stays active'}
           />
         </div>
       </div>
@@ -421,7 +538,7 @@ export function RegionBlindDrill({
   if (feedback && (alwaysRevealBoard || !feedback.ok)) {
     if (feedback.highlightRay) {
       for (const s of feedback.highlightRay) revealHighlights[s] = 'anchor';
-    } else if (isColorMode && question.squares[0]) {
+    } else if (subMode === 'colors' && question.squares[0]) {
       for (const a of getSquareVisualAnchor(question.squares[0]).anchorSquares) {
         revealHighlights[a] = 'anchor';
       }
@@ -434,14 +551,15 @@ export function RegionBlindDrill({
   const modeTabs: Array<[BlindSubMode, string]> =
     drillId === 'full-blind'
       ? [
+          ['trace', 'Trace'],
           ['colors', 'Colors'],
-          ['diagonals', 'Diagonals'],
+          ['diagonals', 'Diag'],
           ['ray-trace', 'Ray'],
-          ['same-color', 'Pair'],
         ]
       : [
-          ['colors', `Blind (${region.rangeLabel})`],
-          ['same-color', 'Compare 2'],
+          ['trace', 'Path Trace'],
+          ['colors', 'Quick'],
+          ['same-color', 'Pair'],
         ];
 
   const showRevealBoard = Boolean(feedback && (alwaysRevealBoard || !feedback.ok));
@@ -450,8 +568,8 @@ export function RegionBlindDrill({
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
         title={def.title}
-        subtitle={`Step ${def.stepCode} — ${region.rangeLabel}, ${index + 1} of ${TOTAL}`}
-        progress={index / TOTAL}
+        subtitle={`Step ${def.stepCode} — ${region.rangeLabel}, ${index + 1} of ${totalPrompts}`}
+        progress={index / totalPrompts}
         onBack={onBack}
         audioEnabled={settings.audioEnabled}
         onToggleAudio={onToggleAudio}
@@ -480,13 +598,13 @@ export function RegionBlindDrill({
                 <button
                   type="button"
                   onClick={() => setAlwaysRevealBoard((v) => !v)}
-                  className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-xl border cursor-pointer transition-colors ${
+                  className={`shrink-0 text-[11px] font-semibold px-2 py-1 rounded-xl border cursor-pointer transition-colors ${
                     alwaysRevealBoard
                       ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
                       : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
                   }`}
                 >
-                  {alwaysRevealBoard ? 'Reveal: On' : 'Misses only'}
+                  {alwaysRevealBoard ? 'Reveal' : 'Misses'}
                 </button>
               )}
             </div>
@@ -516,12 +634,15 @@ export function RegionBlindDrill({
             <ChessBoard
               hiddenSurface={!showRevealBoard}
               hiddenLabel={
-                isFullBlind
-                  ? `Picture ${orientation === 'b' ? 'Black’s' : 'White’s'} board (${orientation === 'b' ? 'h8' : 'a1'} bottom-left)`
-                  : `Picture ${region.rangeLabel} in your mind`
+                subMode === 'trace'
+                  ? `Trace the path in your mind (${region.rangeLabel})`
+                  : isFullBlind
+                    ? `Picture ${orientation === 'b' ? 'Black’s' : 'White’s'} board (${orientation === 'b' ? 'h8' : 'a1'} bottom-left)`
+                    : `Picture ${region.rangeLabel} in your mind`
               }
               orientation={orientation}
               activeRegion={regionSet}
+              tracePath={showRevealBoard ? feedback?.tracePath ?? null : null}
               showCoordinates
               highlightSquares={revealHighlights}
               interactive={false}
@@ -560,20 +681,61 @@ export function RegionBlindDrill({
             <>
               <div className="surface-card rounded-2xl px-4 py-3 xl:p-5 space-y-2 xl:space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="text-[11px] xl:text-xs text-[var(--ink-secondary)] m-0">{promptLead}</p>
                       {isFullBlind && <OrientationChip orientation={orientation} compact />}
+                      {subMode === 'trace' && (
+                        <span className="font-notation text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-secondary)]">
+                          {traceTask.overlapSquare
+                            ? `Overlaps ${traceTask.overlapSquare} · ${mappedCount}/${region.squares.length}`
+                            : `Anchor ${traceTask.start} dark`}
+                        </span>
+                      )}
                     </div>
-                    <div className="font-notation text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
-                      {question.squares.length === 1
-                        ? question.squares[0]
-                        : `${question.squares[0]} / ${question.squares[1]}`}
-                    </div>
+
+                    {subMode === 'trace' ? (
+                      <div className="flex items-center gap-1 flex-wrap mt-2">
+                        {traceTask.steps.map((sq, sIdx) => {
+                          const isTarget = sIdx === traceTask.steps.length - 1;
+                          const isLit = sIdx < traceStepCount;
+                          const isCurrent = sIdx === traceStepCount - 1;
+                          return (
+                            <div key={`${sq}-${sIdx}`} className="flex items-center gap-1">
+                              <span
+                                className={`font-notation text-base sm:text-xl xl:text-2xl font-bold px-2.5 py-0.5 rounded-xl border transition-colors ${
+                                  isTarget
+                                    ? isLit
+                                      ? 'bg-[var(--accent-amber-soft)] text-[var(--ink-primary)] border-[#D97706]'
+                                      : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
+                                    : isCurrent
+                                      ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[var(--accent-ring)]'
+                                      : isLit
+                                        ? 'bg-[var(--surface-subtle)] text-[var(--ink-primary)] border-[var(--border-subtle)]'
+                                        : 'bg-transparent text-[var(--ink-muted)] border-transparent'
+                                }`}
+                              >
+                                {sq}
+                                {isTarget ? '?' : ''}
+                              </span>
+                              {!isTarget && (
+                                <span className="text-xs text-[var(--ink-muted)]">→</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="font-notation text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
+                        {question.squares.length === 1
+                          ? question.squares[0]
+                          : `${question.squares[0]} / ${question.squares[1]}`}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => speakCurrent(subMode, question, rayTask)}
+                    onClick={() => speakCurrent(subMode, question, rayTask, traceTask)}
                     aria-label="Listen again"
                     className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--surface-subtle)] hover:bg-[var(--surface-well)] text-[var(--ink-primary)] cursor-pointer shrink-0"
                   >
@@ -596,7 +758,7 @@ export function RegionBlindDrill({
                   ) : (
                     <span className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
                       {alwaysRevealBoard
-                        ? 'Answer first — the board confirms in place.'
+                        ? 'Answer first — the board confirms the trail in place.'
                         : 'Board reveals only on misses.'}
                     </span>
                   )}
@@ -639,7 +801,11 @@ export function RegionBlindDrill({
               <VoiceControl
                 compact
                 onTranscript={handleVoice}
-                hint={isColorMode ? 'Say "Dark" or "Light" (D / L)' : 'Say "Yes" or "No" (Y / N)'}
+                hint={
+                  isColorMode
+                    ? 'Say "Dark" or "Light" — stays on for this exercise'
+                    : 'Say "Yes" or "No" — stays on for this exercise'
+                }
               />
             </>
           )

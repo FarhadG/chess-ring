@@ -1,6 +1,6 @@
 import type { Square } from 'chess.js';
 import type { Color, PieceType, VisibilityMode } from '../types/chess';
-import { FILES, RANKS } from '../engine/chessHelpers';
+import { FILES, RANKS, squareToCoords } from '../engine/chessHelpers';
 import { PieceGlyph } from './ChessPieces';
 
 export interface BoardPiece {
@@ -25,6 +25,10 @@ interface ChessBoardProps {
   hiddenSurface?: boolean;
   /** Optional quiet prompt text centered inside the hiddenSurface frame. */
   hiddenLabel?: string;
+  /** Optional connected path trace rendered as a crisp thin SVG trail (leaves square colors unobscured). */
+  tracePath?: Square[] | null;
+  /** Number of steps along tracePath currently visible (defaults to full tracePath.length). */
+  traceVisibleCount?: number;
   showCoordinates?: boolean;
   selectedSquare?: string | null;
   lastMove?: { from: string; to: string } | null;
@@ -48,6 +52,8 @@ export function ChessBoard({
   revealedColorSquares = null,
   hiddenSurface = false,
   hiddenLabel,
+  tracePath = null,
+  traceVisibleCount,
   showCoordinates = true,
   selectedSquare = null,
   lastMove = null,
@@ -108,7 +114,13 @@ export function ChessBoard({
 
             let bg: string;
             if (!showTrueColor) {
-              bg = inRegion ? '#DFE3D6' : '#ECEFE6';
+              if (gridOpacity <= 0.35) {
+                bg = inRegion
+                  ? `rgba(210, 217, 198, ${Math.max(0.18, gridOpacity * 1.4)})`
+                  : 'transparent';
+              } else {
+                bg = inRegion ? '#DFE3D6' : '#ECEFE6';
+              }
             } else if (isBlank) {
               bg = isLight ? 'var(--sq-light-blind)' : 'var(--sq-dark-blind)';
             } else if (isLast) {
@@ -126,6 +138,8 @@ export function ChessBoard({
                   ? '#769656'
                   : '#EEEED2';
 
+            const cellHasVividMarker = Boolean(hl || isSelected || showTrueColor);
+
             return (
               <button
                 key={sq}
@@ -138,15 +152,15 @@ export function ChessBoard({
                 style={{
                   backgroundColor: bg,
                   border: !showTrueColor
-                    ? `1px solid rgba(100, 114, 87, ${inRegion ? 0.36 * gridOpacity : 0.14 * gridOpacity})`
+                    ? `1px solid rgba(100, 114, 87, ${inRegion ? Math.max(0.1, 0.38 * gridOpacity) : Math.max(0.05, 0.14 * gridOpacity)})`
                     : '0',
                   opacity:
-                    !inRegion && (wireframe || activeRegion)
-                      ? wireframe
-                        ? Math.max(0.28, gridOpacity * 0.45)
-                        : 0.38
-                      : !showTrueColor
-                        ? Math.max(0.15, gridOpacity)
+                    cellHasVividMarker
+                      ? 1
+                      : !inRegion && (wireframe || activeRegion)
+                        ? wireframe
+                          ? Math.max(0.28, gridOpacity * 0.45)
+                          : 0.38
                         : 1,
                   cursor: interactive && !disabled ? 'pointer' : 'default',
                 }}
@@ -238,6 +252,78 @@ export function ChessBoard({
           }),
         )}
       </div>
+
+      {/* Thin SVG path-trace overlay: connects squares without obscuring Chess.com colors */}
+      {tracePath && tracePath.length > 0 && (() => {
+        const count = Math.max(1, Math.min(tracePath.length, traceVisibleCount ?? tracePath.length));
+        const visible = tracePath.slice(0, count);
+        const toPoint = (sq: Square) => {
+          const { file, rank } = squareToCoords(sq);
+          const col = orientation === 'w' ? file : 7 - file;
+          const row = orientation === 'w' ? 7 - rank : rank;
+          return { x: col * 100 + 50, y: row * 100 + 50 };
+        };
+        const pts = visible.map(toPoint);
+        const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
+        const lastIdx = tracePath.length - 1;
+
+        return (
+          <svg
+            viewBox="0 0 800 800"
+            className="absolute inset-0 w-full h-full pointer-events-none z-20"
+            aria-hidden="true"
+          >
+            {pts.length > 1 && (
+              <>
+                <polyline
+                  points={poly}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.88)"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={poly}
+                  fill="none"
+                  stroke="#D97706"
+                  strokeWidth="6.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            )}
+            {pts.map((p, idx) => {
+              const isEnd = idx === lastIdx;
+              const isStart = idx === 0;
+              return (
+                <g key={`${visible[idx]}-${idx}`}>
+                  <circle
+                    cx={p.x}
+                    cy={p.y}
+                    r={isEnd ? 17 : 15}
+                    fill={isStart ? '#1F6F50' : isEnd ? '#D97706' : '#FFFFFF'}
+                    stroke={isEnd ? '#FFFFFF' : '#D97706'}
+                    strokeWidth={isStart ? 3.5 : 4}
+                  />
+                  <text
+                    x={p.x}
+                    y={p.y + 1}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize="17"
+                    fontWeight="800"
+                    fill={isStart || isEnd ? '#FFFFFF' : '#92400E'}
+                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  >
+                    {idx + 1}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        );
+      })()}
     </div>
   );
 }

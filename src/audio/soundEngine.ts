@@ -21,6 +21,7 @@ class SoundEngine {
   private manifest: SpriteManifest | null = null;
   private loadingPromise: Promise<boolean> | null = null;
   private activeSources: AudioBufferSourceNode[] = [];
+  private activeTimers: number[] = [];
   private seqToken = 0;
 
   private ensureContext(): AudioContext | null {
@@ -68,14 +69,7 @@ class SoundEngine {
 
   stopSpeech(): void {
     this.seqToken++;
-    for (const src of this.activeSources) {
-      try {
-        src.stop();
-      } catch {
-        // already stopped
-      }
-    }
-    this.activeSources = [];
+    this.stopCurrentSourcesOnly();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -140,6 +134,10 @@ class SoundEngine {
   }
 
   private stopCurrentSourcesOnly(): void {
+    for (const id of this.activeTimers) {
+      window.clearTimeout(id);
+    }
+    this.activeTimers = [];
     for (const src of this.activeSources) {
       try {
         src.stop();
@@ -165,6 +163,76 @@ class SoundEngine {
 
   async speakTwoSquares(s1: string, s2: string, rate = 1.0): Promise<void> {
     await this.playClips([s1.toLowerCase(), 'and', s2.toLowerCase()], rate);
+  }
+
+  /**
+   * Speak a connected sequence of squares (e.g. a1 -> b1 -> b2 -> c3) with calm
+   * visualization pauses between each step and synchronized onStep callbacks.
+   */
+  async speakSquareSequence(
+    squares: string[],
+    rate = 1.0,
+    onStep?: (index: number) => void,
+  ): Promise<void> {
+    const token = ++this.seqToken;
+    this.stopCurrentSourcesOnly();
+    if (squares.length === 0) return;
+
+    const loaded = await this.preload();
+    const ctx = this.ensureContext();
+    const clampedRate = Math.max(0.7, Math.min(1.3, rate));
+
+    if (!loaded || !ctx || !this.spriteBuffer || !this.manifest) {
+      for (let i = 0; i < squares.length; i++) {
+        if (token !== this.seqToken) return;
+        onStep?.(i);
+        this.speakFreeText(squares[i], clampedRate);
+        await new Promise<void>((resolve) => {
+          const id = window.setTimeout(resolve, Math.round(850 / clampedRate));
+          this.activeTimers.push(id);
+        });
+      }
+      return;
+    }
+    if (token !== this.seqToken) return;
+
+    const startWhen = ctx.currentTime + 0.04;
+    let when = startWhen;
+    const stepGapSec = 0.44 / clampedRate;
+
+    for (let i = 0; i < squares.length; i++) {
+      const key = squares[i].toLowerCase();
+      const entry = this.manifest.clips[key];
+      if (!entry) continue;
+
+      if (i > 0) {
+        when += stepGapSec;
+      }
+
+      const offsetMs = Math.max(0, Math.round((when - startWhen) * 1000));
+      const stepIdx = i;
+      const timerId = window.setTimeout(() => {
+        if (token === this.seqToken) onStep?.(stepIdx);
+      }, offsetMs);
+      this.activeTimers.push(timerId);
+
+      const [start, dur] = entry;
+      const src = ctx.createBufferSource();
+      src.buffer = this.spriteBuffer;
+      src.playbackRate.value = clampedRate;
+      src.connect(ctx.destination);
+      src.start(when, start, dur);
+      this.activeSources.push(src);
+      when += dur / clampedRate;
+    }
+
+    const totalMs = Math.max(0, Math.round((when - startWhen) * 1000));
+    if (totalMs > 0) {
+      await new Promise<void>((resolve) => {
+        const doneId = window.setTimeout(resolve, totalMs);
+        this.activeTimers.push(doneId);
+      });
+    }
   }
 
   /** Use Web Speech API at a calm pace for longer structured verbal anchors and queries. */

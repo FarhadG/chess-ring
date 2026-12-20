@@ -19,7 +19,8 @@ export type VisibilityMode =
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type DrillId =
-  // Stage 1: The Board (all 4 quadrants + halves + full 64, Board -> Blind)
+  // Stage 1: The Board (Full-Board Notation -> Quadrant Visual & Blind Traces -> Full Board)
+  | 'board-notation'
   | 'q1-board'
   | 'q1-blind'
   | 'q2-board'
@@ -90,7 +91,7 @@ export type DrillFormatTag = 'Visual' | 'Audio' | 'Game';
 export interface DrillDefinition {
   id: DrillId;
   stage: StageId;
-  stepCode: string; // e.g. '1'..'23'
+  stepCode: string; // e.g. '1'..'28'
   order: number;
   isCapstone?: boolean;
   /** Single-rung milestones (Capstones & Ring 6 graduation rungs) don't need 3 separate tiers. */

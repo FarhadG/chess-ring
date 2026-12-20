@@ -31,6 +31,7 @@ import {
 import { Layout } from './components/Layout';
 import { PathPage } from './pages/PathPage';
 import { LogPage } from './pages/LogPage';
+import { BoardNotationDrill } from './drills/BoardNotationDrill';
 import { BoardSliceDrill } from './drills/BoardSliceDrill';
 import { RegionBlindDrill } from './drills/RegionBlindDrill';
 import { PieceFamilyDrill } from './drills/PieceFamilyDrill';
@@ -123,6 +124,21 @@ export function App() {
       setResumeSnapshot(null);
       setSavedActiveGame(loadActiveGame());
     };
+
+    if (activeDrill === 'board-notation') {
+      return (
+        <BoardNotationDrill
+          key={activeDrill}
+          settings={settings}
+          squareStats={squareStats}
+          onRecordSquare={handleRecordSquare}
+          onComplete={handleCompleteSession}
+          onBack={back}
+          onToggleAudio={handleToggleAudio}
+          onNextStep={handleStartDrill}
+        />
+      );
+    }
 
     if (
       activeDrill === 'q1-board' ||
