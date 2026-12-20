@@ -32,6 +32,7 @@ import { parseVoiceTurnCommand } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard, type BoardPiece } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -689,185 +690,115 @@ export function BlindfoldPlayView({
           />
         </div>
       ) : (
-        <div className="relative flex-1 min-h-0 max-w-5xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          {/* Compact single-line quick strip */}
-          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
-            <div className="flex items-center gap-1 shrink-0">
-              {mode === 'mini-game' && (
-                <select
-                  value={selectedSetup.id}
-                  onChange={(e) => {
-                    const found = MINI_GAME_SETUPS.find((s) => s.id === e.target.value);
-                    if (found) {
-                      setSelectedSetup(found);
-                      setBotElo(found.recommendedElo);
-                      startNewGame(found, 'w', found.recommendedElo);
-                    }
-                  }}
-                  className="text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
-                >
-                  {MINI_GAME_SETUPS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {(
-                ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank'] as VisibilityMode[]
-              ).map((vis) => (
-                <button
-                  key={vis}
-                  type="button"
-                  onClick={() => setVisibility(vis)}
-                  className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    visibility === vis
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {vis === 'colored-tokens'
-                    ? 'Tokens'
-                    : vis === 'neutral-tokens'
-                      ? 'Neutral'
-                      : vis === 'fade-out'
-                        ? 'Fade'
-                        : 'Blank'}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => startNewGame()}
-                title="Restart game"
-                className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => concludeGame('completed')}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
-              >
-                <Flag className="w-3 h-3" />
-                End
-              </button>
-            </div>
-          </div>
-
-          {/* Floating options drawer (never pushes board off-screen) */}
-          {optionsOpen && (
-            <div className="absolute top-11 inset-x-3 z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div>
-                <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
-                  <span>Bot strength</span>
-                  <span className="font-notation font-semibold text-[var(--ink-primary)]">
-                    {botElo} Elo
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={400}
-                  max={1800}
-                  step={50}
-                  value={botElo}
-                  onChange={(e) => setBotElo(Number(e.target.value))}
-                  className="w-full accent-[var(--accent-ring)]"
-                />
-              </div>
-
-              <div>
-                <div className="font-medium text-[var(--ink-secondary)] mb-1">Play as</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      ['w', 'White'],
-                      ['b', 'Black'],
-                    ] as const
-                  ).map(([c, label]) => (
-                    <button
-                      key={c}
-                      type="button"
-                      disabled={usesReducedSetup && c === 'b'}
-                      onClick={() => {
-                        setPlayerColor(c);
-                        startNewGame(selectedSetup, c, botElo);
-                      }}
-                      className={`py-1.5 rounded-lg font-semibold border cursor-pointer disabled:opacity-40 ${
-                        playerColor === c
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-medium text-[var(--ink-secondary)] mb-1">Peek budget</div>
-                <div className="grid grid-cols-4 gap-1">
-                  {[
-                    [0, '0'],
-                    [1, '1'],
-                    [3, '3'],
-                    [99, '∞'],
-                  ].map(([n, label]) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setPeekBudget(Number(n))}
-                      className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
-                        peekBudget === Number(n)
-                          ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                          : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-medium text-[var(--ink-secondary)] mb-1">
-                  {mode === 'opening-sprint' ? 'Sprint length' : 'Auto-reveal'}
-                </div>
-                {mode === 'opening-sprint' ? (
-                  <div className="grid grid-cols-4 gap-1">
-                    {[4, 6, 8, 10].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setTargetMoves(m)}
-                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
-                          targetMoves === m
-                            ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
-                            : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
-                        }`}
-                      >
-                        {m}m
-                      </button>
+        <DrillStage
+          topBar={
+            <>
+              <div className="flex items-center gap-1 shrink-0">
+                {mode === 'mini-game' && (
+                  <select
+                    value={selectedSetup.id}
+                    onChange={(e) => {
+                      const found = MINI_GAME_SETUPS.find((s) => s.id === e.target.value);
+                      if (found) {
+                        setSelectedSetup(found);
+                        setBotElo(found.recommendedElo);
+                        startNewGame(found, 'w', found.recommendedElo);
+                      }
+                    }}
+                    className="text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+                  >
+                    {MINI_GAME_SETUPS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
                     ))}
+                  </select>
+                )}
+
+                {(
+                  ['colored-tokens', 'neutral-tokens', 'fade-out', 'blank'] as VisibilityMode[]
+                ).map((vis) => (
+                  <button
+                    key={vis}
+                    type="button"
+                    onClick={() => setVisibility(vis)}
+                    className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      visibility === vis
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {vis === 'colored-tokens'
+                      ? 'Tokens'
+                      : vis === 'neutral-tokens'
+                        ? 'Neutral'
+                        : vis === 'fade-out'
+                          ? 'Fade'
+                          : 'Blank'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startNewGame()}
+                  title="Restart game"
+                  className="p-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => concludeGame('completed')}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg text-[var(--accent-coral)] bg-[var(--accent-coral-soft)] cursor-pointer"
+                >
+                  <Flag className="w-3 h-3" />
+                  End
+                </button>
+              </div>
+            </>
+          }
+          overlay={
+            optionsOpen ? (
+              <div className="absolute top-11 inset-x-3 z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
+                    <span>Bot strength</span>
+                    <span className="font-notation font-semibold text-[var(--ink-primary)]">
+                      {botElo} Elo
+                    </span>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-4 gap-1">
-                    {[
-                      [0, 'Off'],
-                      [2, '2m'],
-                      [4, '4m'],
-                      [8, '8m'],
-                    ].map(([n, label]) => (
+                  <input
+                    type="range"
+                    min={400}
+                    max={1800}
+                    step={50}
+                    value={botElo}
+                    onChange={(e) => setBotElo(Number(e.target.value))}
+                    className="w-full accent-[var(--accent-ring)]"
+                  />
+                </div>
+
+                <div>
+                  <div className="font-medium text-[var(--ink-secondary)] mb-1">Play as</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ['w', 'White'],
+                        ['b', 'Black'],
+                      ] as const
+                    ).map(([c, label]) => (
                       <button
-                        key={n}
+                        key={c}
                         type="button"
-                        onClick={() => setAutoRevealEvery(Number(n))}
-                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
-                          autoRevealEvery === Number(n)
+                        disabled={usesReducedSetup && c === 'b'}
+                        onClick={() => {
+                          setPlayerColor(c);
+                          startNewGame(selectedSetup, c, botElo);
+                        }}
+                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer disabled:opacity-40 ${
+                          playerColor === c
                             ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
                             : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
                         }`}
@@ -876,40 +807,107 @@ export function BlindfoldPlayView({
                       </button>
                     ))}
                   </div>
-                )}
+                </div>
+
+                <div>
+                  <div className="font-medium text-[var(--ink-secondary)] mb-1">Peek budget</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[
+                      [0, '0'],
+                      [1, '1'],
+                      [3, '3'],
+                      [99, '∞'],
+                    ].map(([n, label]) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setPeekBudget(Number(n))}
+                        className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                          peekBudget === Number(n)
+                            ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                            : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="font-medium text-[var(--ink-secondary)] mb-1">
+                    {mode === 'opening-sprint' ? 'Sprint length' : 'Auto-reveal'}
+                  </div>
+                  {mode === 'opening-sprint' ? (
+                    <div className="grid grid-cols-4 gap-1">
+                      {[4, 6, 8, 10].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setTargetMoves(m)}
+                          className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                            targetMoves === m
+                              ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                              : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        [0, 'Off'],
+                        [2, '2m'],
+                        [4, '4m'],
+                        [8, '8m'],
+                      ].map(([n, label]) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setAutoRevealEvery(Number(n))}
+                          className={`py-1.5 rounded-lg font-semibold border cursor-pointer ${
+                            autoRevealEvery === Number(n)
+                              ? 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)]'
+                              : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
+            ) : null
+          }
+          board={
+            <ChessBoard
+              pieces={boardPieces}
+              orientation={playerColor}
+              visibility={activeVisibility}
+              showCoordinates={settings.showCoordinates}
+              selectedSquare={selectedSq}
+              lastMove={activeVisibility === 'blank' ? null : lastMove}
+              highlightSquares={legalTargetsForSelected}
+              onSquareClick={handleBoardClick}
+              disabled={!isPlayerTurn || botThinking}
+            />
+          }
+          boardFooter={
+            <div className="flex items-center justify-between text-[11px] px-0.5 text-[var(--ink-secondary)]">
+              <span>
+                {botThinking ? 'Bot thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
+              </span>
+              <span>
+                Streak <strong>{blindStreak}p</strong> · Illegal <strong>{illegalAttempts}</strong>
+              </span>
             </div>
-          )}
-
-          {/* Core Zero-Scroll Board + Controls */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-5">
-            <div className="flex flex-col items-center gap-1 shrink-0">
-              <ChessBoard
-                pieces={boardPieces}
-                orientation={playerColor}
-                visibility={activeVisibility}
-                showCoordinates={settings.showCoordinates}
-                selectedSquare={selectedSq}
-                lastMove={activeVisibility === 'blank' ? null : lastMove}
-                highlightSquares={legalTargetsForSelected}
-                onSquareClick={handleBoardClick}
-                disabled={!isPlayerTurn || botThinking}
-                className="w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-130px),480px)]"
-              />
-
-              <div className="w-full flex items-center justify-between text-[11px] px-1 text-[var(--ink-secondary)]">
-                <span>
-                  {botThinking ? 'Bot thinking...' : isPlayerTurn ? 'Your turn' : 'Waiting...'}
-                </span>
-                <span>
-                  Streak <strong>{blindStreak}p</strong> · Illegal <strong>{illegalAttempts}</strong>
-                </span>
-              </div>
-            </div>
-
-            <div className="w-full max-w-[420px] lg:w-96 flex flex-col gap-1.5 shrink-0">
+          }
+          panel={
+            <>
               <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 space-y-1.5">
-                {/* Compact move strip */}
                 <div className="flex items-center gap-2">
                   <div className="flex-1 min-w-0 font-notation text-[11px] bg-[var(--surface-subtle)] rounded-lg px-2 py-1 truncate lg:whitespace-normal lg:max-h-16 lg:overflow-y-auto text-[var(--ink-primary)]">
                     {history.length === 0
@@ -938,7 +936,6 @@ export function BlindfoldPlayView({
                   </button>
                 </div>
 
-                {/* Lifelines row */}
                 <div className="grid grid-cols-4 gap-1">
                   <button
                     type="button"
@@ -1030,9 +1027,9 @@ export function BlindfoldPlayView({
                 onTranscript={handleVoice}
                 hint='Say move ("Knight f3", "O-O") or "recap"'
               />
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </div>
   );

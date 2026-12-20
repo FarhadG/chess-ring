@@ -25,6 +25,7 @@ import { parseSpokenBinary, parseSpokenSquare } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -613,27 +614,27 @@ export function PieceFamilyDrill({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          {/* Compact inline pill bar */}
-          <div className="shrink-0 flex items-center gap-1 overflow-x-auto">
-            {modeTabs.map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => resetSession(m)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                  subMode === m
-                    ? 'bg-[var(--accent-ring)] text-white'
-                    : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {activeTask === 'paint' ? (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-3 lg:gap-6">
+        <DrillStage
+          topBar={
+            <div className="flex items-center gap-1 shrink-0">
+              {modeTabs.map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => resetSession(m)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    subMode === m
+                      ? 'bg-[var(--accent-ring)] text-white'
+                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          }
+          board={
+            activeTask === 'paint' ? (
               <ChessBoard
                 wireframe
                 revealedColorSquares={painted}
@@ -641,9 +642,77 @@ export function PieceFamilyDrill({
                 showCoordinates
                 highlightSquares={paintHighlights}
                 onSquareClick={handlePaintTap}
-                className="w-[min(92vw,54dvh,420px)] lg:w-[min(50vw,calc(100dvh-120px),490px)]"
               />
-              <div className="w-full max-w-[420px] lg:w-76 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3 shrink-0">
+            ) : activeTask === 'walk' ? (
+              <ChessBoard
+                visibility={walkFeedback ? 'normal' : 'blank'}
+                showCoordinates={settings.showCoordinates}
+                pieces={
+                  walkFeedback
+                    ? { [walkFeedback.expected]: { type: walkTask.piece, color: 'w' } }
+                    : revealedStep === 0
+                      ? { [walkTask.start]: { type: walkTask.piece, color: 'w' } }
+                      : {}
+                }
+                highlightSquares={walkHighlights}
+                onSquareClick={(sq) => submitWalkAnswer(sq)}
+                disabled={!readyForWalkAnswer || Boolean(walkFeedback)}
+              />
+            ) : activeTask === 'shortest' ? (
+              <ChessBoard
+                wireframe={!pathReveal}
+                pieces={{ [pathSq]: { type: pathTask.piece, color: 'w' } }}
+                showCoordinates
+                selectedSquare={pathSq}
+                highlightSquares={{
+                  [pathTask.target]: 'target',
+                  ...Object.fromEntries(pathVisited.slice(0, -1).map((s) => [s, 'path' as const])),
+                  ...(pathReveal
+                    ? Object.fromEntries(pathTask.optimalPath.map((s) => [s, 'correct' as const]))
+                    : {}),
+                }}
+                onSquareClick={attemptShortestStep}
+                disabled={pathReveal}
+              />
+            ) : activeTask === 'check' ? (
+              <ChessBoard
+                hiddenSurface={!checkFeedback}
+                hiddenLabel={`Picture ${pieceName} on ${checkTask.from}`}
+                showCoordinates
+                interactive={false}
+                pieces={{ [checkTask.from]: { type: checkTask.piece, color: 'w' } }}
+                highlightSquares={
+                  checkFeedback
+                    ? {
+                        ...Object.fromEntries(checkTask.raySquares.map((s) => [s, 'anchor' as const])),
+                        [checkTask.target]: checkFeedback.ok ? 'correct' : 'wrong',
+                      }
+                    : {}
+                }
+              />
+            ) : (
+              <ChessBoard
+                hiddenSurface={!orbitFeedback}
+                hiddenLabel={`Picture 2 Knight hops from ${orbitQ.squares[0]}`}
+                showCoordinates
+                interactive={false}
+                pieces={{ [orbitQ.squares[0]]: { type: 'n', color: 'w' } }}
+                highlightSquares={
+                  orbitFeedback
+                    ? {
+                        [orbitQ.squares[0]]: 'prompt' as const,
+                        ...(orbitQ.squares[1]
+                          ? { [orbitQ.squares[1]]: (orbitFeedback.ok ? 'correct' : 'wrong') as 'correct' | 'wrong' }
+                          : {}),
+                      }
+                    : {}
+                }
+              />
+            )
+          }
+          panel={
+            activeTask === 'paint' ? (
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
                     {paintTask.prompt}
@@ -658,26 +727,8 @@ export function PieceFamilyDrill({
                   {painted.size}/{paintTask.targets.length}
                 </strong>
               </div>
-            </div>
-          ) : activeTask === 'walk' ? (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
-              <ChessBoard
-                visibility={walkFeedback ? 'normal' : 'blank'}
-                showCoordinates={settings.showCoordinates}
-                pieces={
-                  walkFeedback
-                    ? { [walkFeedback.expected]: { type: walkTask.piece, color: 'w' } }
-                    : revealedStep === 0
-                      ? { [walkTask.start]: { type: walkTask.piece, color: 'w' } }
-                      : {}
-                }
-                highlightSquares={walkHighlights}
-                onSquareClick={(sq) => submitWalkAnswer(sq)}
-                disabled={!readyForWalkAnswer || Boolean(walkFeedback)}
-                className="w-[min(86vw,35dvh,330px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]"
-              />
-
-              <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-1.5 shrink-0">
+            ) : activeTask === 'walk' ? (
+              <>
                 <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--ink-primary)]">
@@ -694,7 +745,7 @@ export function PieceFamilyDrill({
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap gap-1.5 text-[11px] min-h-[22px] items-center">
                     {walkTask.cues.slice(0, revealedStep).map((cue, i) => (
                       <span
                         key={i}
@@ -738,27 +789,9 @@ export function PieceFamilyDrill({
                   placeholder={readyForWalkAnswer ? 'Tap landing square or board' : 'Listen to moves...'}
                 />
                 <VoiceControl compact onTranscript={handleVoice} hint='Say landing square (e.g. "e5")' />
-              </div>
-            </div>
-          ) : activeTask === 'shortest' ? (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
-              <ChessBoard
-                wireframe={!pathReveal}
-                pieces={{ [pathSq]: { type: pathTask.piece, color: 'w' } }}
-                showCoordinates
-                selectedSquare={pathSq}
-                highlightSquares={{
-                  [pathTask.target]: 'target',
-                  ...Object.fromEntries(pathVisited.slice(0, -1).map((s) => [s, 'path' as const])),
-                  ...(pathReveal
-                    ? Object.fromEntries(pathTask.optimalPath.map((s) => [s, 'correct' as const]))
-                    : {}),
-                }}
-                onSquareClick={attemptShortestStep}
-                disabled={pathReveal}
-                className="w-[min(86vw,36dvh,340px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]"
-              />
-              <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-1.5 shrink-0">
+              </>
+            ) : activeTask === 'shortest' ? (
+              <>
                 <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-1">
                   <div className="flex items-center justify-between text-xs font-semibold text-[var(--ink-primary)]">
                     <span>
@@ -780,63 +813,36 @@ export function PieceFamilyDrill({
                   placeholder="Tap next square or board"
                 />
                 <VoiceControl compact onTranscript={handleVoice} hint='Say destination square' />
-              </div>
-            </div>
-          ) : activeTask === 'check' ? (
-            <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-4 py-4 flex flex-col items-center justify-between text-center overflow-hidden">
-                <div className="flex flex-col items-center gap-1.5 shrink-0">
-                  <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
+              </>
+            ) : activeTask === 'check' ? (
+              <>
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
+                  <p className="text-xs text-[var(--ink-secondary)] m-0">
                     Can a <strong>{pieceName}</strong> on{' '}
                     <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
                     attack this square in 1 move?
                   </p>
-                  <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
+                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
                     {checkTask.from} → {checkTask.target}
                   </div>
+                  <div className="h-9 flex items-center">
+                    {checkFeedback ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                          checkFeedback.ok
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        {checkFeedback.msg}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Board reveals in place after your answer.
+                      </span>
+                    )}
+                  </div>
                 </div>
-
-                <div className="h-10 w-full max-w-md flex items-center justify-center shrink-0">
-                  {checkFeedback ? (
-                    <div
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
-                        checkFeedback.ok
-                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                      }`}
-                    >
-                      {checkFeedback.msg}
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-[var(--ink-muted)]">
-                      Picture the {pieceName.toLowerCase()}’s lines from {checkTask.from}
-                    </span>
-                  )}
-                </div>
-
-                <div className="w-[min(44vw,21dvh,180px)] aspect-square shrink-0 flex items-center justify-center">
-                  {checkFeedback ? (
-                    <ChessBoard
-                      showCoordinates
-                      interactive={false}
-                      pieces={{ [checkTask.from]: { type: checkTask.piece, color: 'w' } }}
-                      highlightSquares={{
-                        ...Object.fromEntries(checkTask.raySquares.map((s) => [s, 'anchor' as const])),
-                        [checkTask.target]: checkFeedback.ok ? 'correct' : 'wrong',
-                      }}
-                      className="w-full"
-                    />
-                  ) : (
-                    <div
-                      aria-hidden="true"
-                      className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
-                    >
-                      Board verifies here
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="shrink-0 space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -856,36 +862,34 @@ export function PieceFamilyDrill({
                   </button>
                 </div>
                 <VoiceControl compact onTranscript={handleVoice} hint='Say "Yes" or "No"' />
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-3">
-                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
-                  Can a Knight travel between these squares in exactly 2 moves?
-                </p>
-                <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
-                  {orbitQ.squares[0]} / {orbitQ.squares[1]}
+              </>
+            ) : (
+              <>
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
+                  <p className="text-xs text-[var(--ink-secondary)] m-0">
+                    Can a Knight travel between these squares in 2 moves?
+                  </p>
+                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                    {orbitQ.squares[0]} / {orbitQ.squares[1]}
+                  </div>
+                  <div className="h-9 flex items-center">
+                    {orbitFeedback ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                          orbitFeedback.ok
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        {orbitFeedback.msg}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Hint: 2 Knight hops always land on the same square color.
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="h-10 w-full max-w-md flex items-center justify-center">
-                  {orbitFeedback ? (
-                    <div
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
-                        orbitFeedback.ok
-                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                      }`}
-                    >
-                      {orbitFeedback.msg}
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-[var(--ink-muted)]">
-                      Hint: 2 Knight hops always land on the same square color.
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="shrink-0 space-y-2">
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -905,10 +909,10 @@ export function PieceFamilyDrill({
                   </button>
                 </div>
                 <VoiceControl compact onTranscript={handleVoice} hint='Say "Yes" or "No"' />
-              </div>
-            </div>
-          )}
-        </div>
+              </>
+            )
+          }
+        />
       )}
     </div>
   );

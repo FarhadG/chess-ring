@@ -24,6 +24,7 @@ import { parseSpokenBinary } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
 
@@ -406,6 +407,8 @@ export function RegionBlindDrill({
           ['same-color', 'Compare 2'],
         ];
 
+  const showRevealBoard = Boolean(feedback && (alwaysRevealBoard || !feedback.ok));
+
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--surface-canvas)]">
       <DrillHeader
@@ -418,43 +421,43 @@ export function RegionBlindDrill({
         onToggleEyesClosed={subMode !== 'ray-trace' ? () => setEyesClosed(true) : undefined}
       />
 
-      <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-        {/* Compact inline mode bar */}
-        <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
-          <div className="flex items-center gap-1 shrink-0">
-            {modeTabs.map(([m, label]) => (
+      <DrillStage
+        topBar={
+          <>
+            <div className="flex items-center gap-1 shrink-0">
+              {modeTabs.map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => resetSession(m)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    subMode === m
+                      ? 'bg-[var(--accent-ring)] text-white'
+                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {subMode !== 'ray-trace' && (
               <button
-                key={m}
                 type="button"
-                onClick={() => resetSession(m)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                  subMode === m
-                    ? 'bg-[var(--accent-ring)] text-white'
-                    : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                onClick={() => setAlwaysRevealBoard((v) => !v)}
+                className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border cursor-pointer ${
+                  alwaysRevealBoard
+                    ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
+                    : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
                 }`}
               >
-                {label}
+                {alwaysRevealBoard ? 'Board reveal: On' : 'Reveal: Misses'}
               </button>
-            ))}
-          </div>
-
-          {subMode !== 'ray-trace' && (
-            <button
-              type="button"
-              onClick={() => setAlwaysRevealBoard((v) => !v)}
-              className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border cursor-pointer ${
-                alwaysRevealBoard
-                  ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] border-[#B9DFC9]'
-                  : 'bg-[var(--surface-panel)] text-[var(--ink-muted)] border-[var(--border-subtle)]'
-              }`}
-            >
-              {alwaysRevealBoard ? 'Board reveal: On' : 'Reveal: Misses'}
-            </button>
-          )}
-        </div>
-
-        {subMode === 'ray-trace' ? (
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-3 lg:gap-6">
+            )}
+          </>
+        }
+        board={
+          subMode === 'ray-trace' ? (
             <ChessBoard
               wireframe
               revealedColorSquares={feedback?.highlightRay ? new Set<string>(feedback.highlightRay) : null}
@@ -471,9 +474,21 @@ export function RegionBlindDrill({
               }}
               onSquareClick={handleRayTap}
               disabled={Boolean(feedback)}
-              className="w-[min(92vw,54dvh,420px)] lg:w-[min(50vw,calc(100dvh-120px),490px)]"
             />
-            <div className="w-full max-w-[420px] lg:w-76 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3.5 space-y-2 shrink-0">
+          ) : (
+            <ChessBoard
+              hiddenSurface={!showRevealBoard}
+              hiddenLabel={`Picture ${region.rangeLabel} in your mind`}
+              activeRegion={regionSet}
+              showCoordinates
+              highlightSquares={revealHighlights}
+              interactive={false}
+            />
+          )
+        }
+        panel={
+          subMode === 'ray-trace' ? (
+            <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3.5 space-y-2">
               <p className="text-xs sm:text-sm text-[var(--ink-primary)] m-0 leading-snug">
                 From <strong className="font-notation text-base text-[var(--accent-ring)]">{rayTask.source}</strong>, trace{' '}
                 <strong className="text-[var(--accent-amber)]">{rayTask.direction}</strong>. Tap the board-edge square.
@@ -496,97 +511,79 @@ export function RegionBlindDrill({
                 )}
               </div>
             </div>
-          </div>
-        ) : (
-          <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-            {/* Fixed-slot prompt card: zero vertical jump when feedback or reveal board appears */}
-            <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-4 py-4 sm:py-5 flex flex-col items-center justify-between text-center overflow-hidden">
-              {/* Top anchored prompt block */}
-              <div className="flex flex-col items-center gap-2 shrink-0">
-                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">{promptLead}</p>
-
-                <div className="font-notation text-5xl sm:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none">
-                  {question.squares.length === 1
-                    ? question.squares[0]
-                    : `${question.squares[0]} / ${question.squares[1]}`}
+          ) : (
+            <>
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] text-[var(--ink-secondary)] m-0">{promptLead}</p>
+                    <div className="font-notation text-4xl sm:text-5xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
+                      {question.squares.length === 1
+                        ? question.squares[0]
+                        : `${question.squares[0]} / ${question.squares[1]}`}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => speakCurrent(subMode, question, rayTask)}
+                    aria-label="Listen again"
+                    className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => speakCurrent(subMode, question, rayTask)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-3 py-1 rounded-lg bg-[var(--surface-subtle)] cursor-pointer"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  Listen again
-                </button>
+                <div className="h-10 flex items-center">
+                  {feedback ? (
+                    <div
+                      className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                        feedback.ok
+                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                      }`}
+                    >
+                      {feedback.ok ? 'Correct — ' : 'Missed — '}
+                      {feedback.text}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[var(--ink-muted)]">
+                      {alwaysRevealBoard
+                        ? 'Answer first — the board confirms in place.'
+                        : 'Board reveals only on misses.'}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Reserved feedback slot (constant height) */}
-              <div className="h-11 w-full max-w-md flex items-center justify-center shrink-0">
-                {feedback ? (
-                  <div
-                    className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium leading-snug line-clamp-2 ${
-                      feedback.ok
-                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                        : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                    }`}
-                  >
-                    {feedback.ok ? 'Correct — ' : 'Missed — '}
-                    {feedback.text}
-                  </div>
-                ) : (
-                  <span className="text-[11px] text-[var(--ink-muted)]">
-                    Picture {region.rangeLabel} in your mind before tapping
-                  </span>
-                )}
-              </div>
-
-              {/* Reserved mini-board reveal slot (constant square footprint) */}
-              <div className="w-[min(46vw,21dvh,185px)] aspect-square shrink-0 flex items-center justify-center">
-                {feedback && (alwaysRevealBoard || !feedback.ok) ? (
-                  <ChessBoard
-                    activeRegion={regionSet}
-                    showCoordinates
-                    highlightSquares={revealHighlights}
-                    interactive={false}
-                    className="w-full"
-                  />
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
-                  >
-                    {alwaysRevealBoard ? 'Board verifies here' : 'Blind recall'}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Bottom Thumb Zone */}
-            <div className="shrink-0 space-y-2">
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(false)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors ${
+                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
-                      ? 'bg-[#1F2D26] text-[#F1F5F2] border-[#1F2D26] hover:bg-[#293B32]'
+                      ? 'bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636]'
                       : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
                   }`}
                 >
+                  {isColorMode && (
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/40 inline-block" />
+                  )}
                   {leftLabel}
                 </button>
                 <button
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(true)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors ${
+                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
-                      ? 'bg-[#E7E3D5] text-[#141C18] border-[#C9C3B0] hover:bg-[#DDD8C7]'
+                      ? 'bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4]'
                       : 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)]'
                   }`}
                 >
+                  {isColorMode && (
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/60 inline-block" />
+                  )}
                   {rightLabel}
                 </button>
               </div>
@@ -596,10 +593,10 @@ export function RegionBlindDrill({
                 onTranscript={handleVoice}
                 hint={isColorMode ? 'Say "Dark" or "Light" (D / L)' : 'Say "Yes" or "No" (Y / N)'}
               />
-            </div>
-          </div>
-        )}
-      </div>
+            </>
+          )
+        }
+      />
     </div>
   );
 }

@@ -51,14 +51,14 @@ export function PieceGlyph({ type, color, mode, opacity = 1 }: PieceIconProps) {
     );
   }
 
-  const fill = color === 'w' ? '#FCFBF7' : '#1E2622';
-  const stroke = color === 'w' ? '#1E2622' : '#141B17';
-  const detail = color === 'w' ? '#1E2622' : '#E5ECE8';
+  const fill = color === 'w' ? '#FFFFFF' : '#312E2B';
+  const stroke = color === 'w' ? '#2C2B29' : '#1E1C1A';
+  const detail = color === 'w' ? '#2C2B29' : '#ECEAE4';
 
   return (
     <svg
       viewBox="0 0 45 45"
-      className="w-[86%] h-[86%] select-none pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.22)]"
+      className="w-[88%] h-[88%] select-none pointer-events-none drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.28)]"
       style={{ opacity }}
     >
       {type === 'p' && (

@@ -21,6 +21,10 @@ interface ChessBoardProps {
   activeRegion?: Set<string> | null;
   /** Optional subset of squares painted in true dark/light color even when wireframe=true (e.g. during Paint or Reveal). */
   revealedColorSquares?: Set<string> | null;
+  /** Pure hidden blind surface (solid dark slate frame with zero squares/colors shown until revealed). */
+  hiddenSurface?: boolean;
+  /** Optional quiet prompt text centered inside the hiddenSurface frame. */
+  hiddenLabel?: string;
   showCoordinates?: boolean;
   selectedSquare?: string | null;
   lastMove?: { from: string; to: string } | null;
@@ -42,6 +46,8 @@ export function ChessBoard({
   gridOpacity = 1,
   activeRegion = null,
   revealedColorSquares = null,
+  hiddenSurface = false,
+  hiddenLabel,
   showCoordinates = true,
   selectedSquare = null,
   lastMove = null,
@@ -49,18 +55,37 @@ export function ChessBoard({
   onSquareClick,
   disabled = false,
   interactive = true,
-  className = 'w-full max-w-[520px]',
+  className = 'w-full',
 }: ChessBoardProps) {
   const ranks = orientation === 'w' ? [...RANKS].reverse() : [...RANKS];
   const files = orientation === 'w' ? [...FILES] : [...FILES].reverse();
   const isBlank = visibility === 'blank';
 
+  if (hiddenSurface) {
+    return (
+      <div
+        className={`relative aspect-square rounded-[4px] overflow-hidden select-none shrink-0 flex items-center justify-center text-center px-6 ${className}`}
+        style={{
+          backgroundColor: '#262421',
+          boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)',
+        }}
+        role="img"
+        aria-label={hiddenLabel || 'Hidden blindfold board'}
+      >
+        {hiddenLabel && (
+          <span className="text-xs sm:text-sm font-medium text-[#9B9892]">
+            {hiddenLabel}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`relative aspect-square mx-auto rounded-lg overflow-hidden border select-none touch-manipulation shrink-0 ${className}`}
+      className={`relative aspect-square rounded-[4px] overflow-hidden select-none touch-manipulation shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.16)] ${className}`}
       style={{
-        borderColor: isBlank ? '#2E3D36' : 'var(--border-strong)',
-        backgroundColor: isBlank ? '#18221D' : '#4E6657',
+        backgroundColor: isBlank ? '#262421' : wireframe ? '#E4E7DE' : '#769656',
       }}
       role="grid"
       aria-label="Chessboard"
@@ -82,7 +107,7 @@ export function ChessBoard({
 
             let bg: string;
             if (!showTrueColor) {
-              bg = inRegion ? '#DDE4DF' : '#ECEFE9';
+              bg = inRegion ? '#DFE3D6' : '#ECEFE6';
             } else if (isBlank) {
               bg = isLight ? 'var(--sq-light-blind)' : 'var(--sq-dark-blind)';
             } else if (isLast) {
@@ -91,13 +116,14 @@ export function ChessBoard({
               bg = isLight ? 'var(--sq-light)' : 'var(--sq-dark)';
             }
 
+            // Default Chess.com inverse coordinate colors (#769656 on #EEEED2, #EEEED2 on #769656)
             const coordColor = !showTrueColor
-              ? '#5D7066'
+              ? '#647257'
               : isBlank
-                ? '#7C9286'
+                ? '#7F7B75'
                 : isLight
-                  ? '#4A6654'
-                  : '#E7E3D5';
+                  ? '#769656'
+                  : '#EEEED2';
 
             return (
               <button
@@ -111,65 +137,72 @@ export function ChessBoard({
                 style={{
                   backgroundColor: bg,
                   border: !showTrueColor
-                    ? `1px solid rgba(93, 112, 102, ${inRegion ? 0.35 * gridOpacity : 0.14 * gridOpacity})`
+                    ? `1px solid rgba(100, 114, 87, ${inRegion ? 0.36 * gridOpacity : 0.14 * gridOpacity})`
                     : '0',
-                  opacity: !inRegion && wireframe ? Math.max(0.28, gridOpacity * 0.45) : !showTrueColor ? Math.max(0.15, gridOpacity) : 1,
+                  opacity:
+                    !inRegion && (wireframe || activeRegion)
+                      ? wireframe
+                        ? Math.max(0.28, gridOpacity * 0.45)
+                        : 0.38
+                      : !showTrueColor
+                        ? Math.max(0.15, gridOpacity)
+                        : 1,
                   cursor: interactive && !disabled ? 'pointer' : 'default',
                 }}
               >
-                {/* Outline-only state indicators so true light/dark square colors stay unobscured */}
+                {/* Outline-only state indicators so Chess.com #EEEED2 / #769656 colors stay unobscured */}
                 {isSelected && (
                   <span
-                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
+                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
                     style={{
-                      boxShadow: '0 0 0 1px rgba(255,255,255,0.7), inset 0 0 0 1px rgba(255,255,255,0.45)',
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.75), inset 0 0 0 1px rgba(255,255,255,0.45)',
                     }}
                   />
                 )}
                 {hl === 'prompt' && (
                   <span
-                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#C87B16] pointer-events-none z-10"
+                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
                     style={{
-                      boxShadow: '0 0 0 1px rgba(255,255,255,0.65)',
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.75)',
                     }}
                   />
                 )}
                 {hl === 'anchor' && (
-                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#14532D] bg-white/80 pointer-events-none z-10" />
+                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#2F441E] bg-white/85 pointer-events-none z-10" />
                 )}
                 {hl === 'target' && (
                   <span
-                    className="absolute inset-[3px] rounded-full border-[3px] border-[#16A34A] pointer-events-none z-10"
-                    style={{ boxShadow: '0 0 0 1px rgba(255,255,255,0.65)' }}
+                    className="absolute inset-[3px] rounded-full border-[3px] border-[#15803D] pointer-events-none z-10"
+                    style={{ boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8)' }}
                   />
                 )}
                 {hl === 'correct' && (
                   <span
-                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#16A34A] pointer-events-none z-10"
+                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#15803D] pointer-events-none z-10"
                     style={{
-                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85), inset 0 0 0 1px rgba(255,255,255,0.55)',
+                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.9), inset 0 0 0 1px rgba(255,255,255,0.65)',
                     }}
                   />
                 )}
                 {hl === 'wrong' && (
                   <span
-                    className="absolute inset-[2px] rounded-[4px] border-[3.5px] border-[#DC2626] pointer-events-none z-10"
+                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#DC2626] pointer-events-none z-10"
                     style={{
-                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8), inset 0 0 0 1px rgba(255,255,255,0.5)',
+                      boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85), inset 0 0 0 1px rgba(255,255,255,0.55)',
                     }}
                   />
                 )}
                 {hl === 'danger' && (
-                  <span className="absolute inset-[2px] rounded-[4px] border-2 border-dashed border-[#DC2626] pointer-events-none z-10" />
+                  <span className="absolute inset-[2px] rounded-[3px] border-2 border-dashed border-[#DC2626] pointer-events-none z-10" />
                 )}
                 {hl === 'path' && (
-                  <span className="absolute w-3 h-3 rounded-full border-2 border-white/85 bg-[#D97706] pointer-events-none z-10" />
+                  <span className="absolute w-3 h-3 rounded-full border-2 border-white/90 bg-[#D97706] pointer-events-none z-10" />
                 )}
                 {hl === 'legal' && !piece && (
-                  <span className="absolute w-3.5 h-3.5 rounded-full bg-black/22 pointer-events-none" />
+                  <span className="absolute w-[32%] h-[32%] rounded-full bg-black/15 pointer-events-none" />
                 )}
                 {hl === 'legal' && piece && (
-                  <span className="absolute inset-0.5 rounded-full border-[3px] border-black/28 pointer-events-none" />
+                  <span className="absolute inset-[5%] rounded-full border-[4px] border-black/15 pointer-events-none" />
                 )}
 
                 {/* Piece / Token */}
@@ -182,10 +215,10 @@ export function ChessBoard({
                   />
                 )}
 
-                {/* Coordinates on outer left & bottom edges */}
+                {/* Chess.com-style bold sans-serif inverse coordinates inside edge squares */}
                 {showCoordinates && fIdx === 0 && (
                   <span
-                    className="font-notation absolute top-0.5 left-1 text-[10px] sm:text-[11px] font-semibold leading-none pointer-events-none"
+                    className="absolute top-[2px] left-[3px] text-[10px] sm:text-[12px] font-bold leading-none pointer-events-none"
                     style={{ color: coordColor }}
                   >
                     {rank}
@@ -193,7 +226,7 @@ export function ChessBoard({
                 )}
                 {showCoordinates && rIdx === 7 && (
                   <span
-                    className="font-notation absolute bottom-0.5 right-1 text-[10px] sm:text-[11px] font-semibold leading-none pointer-events-none"
+                    className="absolute bottom-[1px] right-[3px] text-[10px] sm:text-[12px] font-bold leading-none pointer-events-none"
                     style={{ color: coordColor }}
                   >
                     {file}

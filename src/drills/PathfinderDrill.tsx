@@ -21,6 +21,7 @@ import { parseSpokenBinary, parseSpokenSquare } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard, type BoardPiece } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -471,183 +472,89 @@ export function PathfinderDrill({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          {/* Compact inline controls */}
-          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
-            <div className="flex gap-1 shrink-0">
-              {variantTabs.map(([v, label]) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => resetSession(v, pieceChoice)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    variant === v
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {!isKnight2Mode && !isCollideMode && (
+        <DrillStage
+          topBar={
+            <>
               <div className="flex gap-1 shrink-0">
-                {(
-                  [
-                    ['n', 'N'],
-                    ['b', 'B'],
-                    ['r', 'R'],
-                    ['k', 'K'],
-                  ] as const
-                ).map(([p, label]) => (
+                {variantTabs.map(([v, label]) => (
                   <button
-                    key={p}
+                    key={v}
                     type="button"
-                    onClick={() => resetSession(variant, p)}
-                    className={`px-2 py-1 rounded-md text-xs font-notation font-semibold cursor-pointer ${
-                      pieceChoice === p
-                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                        : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] bg-transparent'
+                    onClick={() => resetSession(v, pieceChoice)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      variant === v
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
                     }`}
                   >
                     {label}
                   </button>
                 ))}
               </div>
-            )}
-          </div>
 
-          {isKnight2Mode ? (
-            <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2.5 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5">
-                <p className="text-xs sm:text-sm text-[var(--ink-secondary)] m-0">
-                  Can a Knight travel between these two squares in exactly 2 moves?
-                </p>
-                <div className="font-notation text-4xl sm:text-5xl font-bold text-[var(--ink-primary)]">
-                  {knightQ.squares[0]} / {knightQ.squares[1]}
-                </div>
-                <div className="h-10 w-full max-w-md flex items-center justify-center">
-                  {statusMsg ? (
-                    <div
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-medium ${
-                        !roundFailed
+              {!isKnight2Mode && !isCollideMode && (
+                <div className="flex gap-1 shrink-0">
+                  {(
+                    [
+                      ['n', 'N'],
+                      ['b', 'B'],
+                      ['r', 'R'],
+                      ['k', 'K'],
+                    ] as const
+                  ).map(([p, label]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => resetSession(variant, p)}
+                      className={`px-2 py-1 rounded-md text-xs font-notation font-semibold cursor-pointer ${
+                        pieceChoice === p
                           ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] bg-transparent'
                       }`}
                     >
-                      {statusMsg}
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-[var(--ink-muted)]">
-                      Picture 2 Knight hops from {knightQ.squares[0]}.
-                    </span>
-                  )}
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <div className="shrink-0 space-y-2">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={revealDanger}
-                    onClick={() => handleKnight2Answer(false)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer"
-                  >
-                    No
-                  </button>
-                  <button
-                    type="button"
-                    disabled={revealDanger}
-                    onClick={() => handleKnight2Answer(true)}
-                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer"
-                  >
-                    Yes
-                  </button>
-                </div>
-                <VoiceControl compact onTranscript={handleVoice} hint='Say "Yes" or "No"' />
-              </div>
-            </div>
-          ) : isCollideMode ? (
-            <div className="flex-1 min-h-0 max-w-xl mx-auto w-full flex flex-col justify-between gap-2 pb-1">
-              <div className="flex-1 min-h-0 bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl px-3.5 py-3 flex flex-col items-center justify-between text-center overflow-hidden">
-                <div className="flex flex-col items-center gap-2 w-full shrink-0">
-                  <p className="text-xs text-[var(--ink-secondary)] m-0">
-                    Name any square both pieces can reach in one move.
-                  </p>
-                  <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs">
-                    <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
-                      <div className="text-xs font-bold text-[var(--ink-primary)]">
-                        {getPieceName(collideTask.p1.type)}
-                      </div>
-                      <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
-                        {collideTask.p1.square}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-[var(--surface-subtle)] py-2 px-3">
-                      <div className="text-xs font-bold text-[var(--ink-primary)]">
-                        {getPieceName(collideTask.p2.type)}
-                      </div>
-                      <div className="font-notation text-xl font-bold text-[var(--accent-ring)]">
-                        {collideTask.p2.square}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="h-9 w-full max-w-md flex items-center justify-center shrink-0">
-                  {statusMsg ? (
-                    <div
-                      className={`w-full rounded-xl px-3 py-1 text-xs font-medium ${
-                        !roundFailed
-                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                      }`}
-                    >
-                      {statusMsg}
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-[var(--ink-muted)]">
-                      Picture both pieces’ rays intersecting.
-                    </span>
-                  )}
-                </div>
-
-                <div className="w-[min(42vw,19dvh,165px)] aspect-square shrink-0 flex items-center justify-center">
-                  {statusMsg ? (
-                    <ChessBoard
-                      showCoordinates
-                      interactive={false}
-                      pieces={{
-                        [collideTask.p1.square]: { type: collideTask.p1.type, color: 'w' },
-                        [collideTask.p2.square]: { type: collideTask.p2.type, color: 'b' },
-                      }}
-                      highlightSquares={Object.fromEntries(
-                        collideTask.validSquares.map((s) => [s, 'correct' as const]),
-                      )}
-                      className="w-full"
-                    />
-                  ) : (
-                    <div
-                      aria-hidden="true"
-                      className="w-full h-full rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--surface-canvas)]/50 flex items-center justify-center text-[11px] text-[var(--ink-muted)]"
-                    >
-                      Board verifies here
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="shrink-0 space-y-1.5">
-                <SanKeypad
-                  mode="square"
-                  disabled={revealDanger}
-                  onSubmit={handleCollideAnswer}
-                  placeholder="Tap intersecting square"
-                />
-                <VoiceControl compact onTranscript={handleVoice} hint='Say a shared square (e.g. "c3")' />
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
+              )}
+            </>
+          }
+          board={
+            isKnight2Mode ? (
+              <ChessBoard
+                hiddenSurface={!revealDanger}
+                hiddenLabel={`Picture 2 Knight hops from ${knightQ.squares[0]}`}
+                showCoordinates
+                interactive={false}
+                pieces={{ [knightQ.squares[0]]: { type: 'n', color: 'w' } }}
+                highlightSquares={
+                  revealDanger
+                    ? {
+                        [knightQ.squares[0]]: 'prompt' as const,
+                        ...(knightQ.squares[1]
+                          ? { [knightQ.squares[1]]: (!roundFailed ? 'correct' : 'wrong') as 'correct' | 'wrong' }
+                          : {}),
+                      }
+                    : {}
+                }
+              />
+            ) : isCollideMode ? (
+              <ChessBoard
+                hiddenSurface={!revealDanger}
+                hiddenLabel="Picture where both pieces can meet"
+                showCoordinates
+                interactive={false}
+                pieces={{
+                  [collideTask.p1.square]: { type: collideTask.p1.type, color: 'w' },
+                  [collideTask.p2.square]: { type: collideTask.p2.type, color: 'b' },
+                }}
+                highlightSquares={
+                  revealDanger
+                    ? Object.fromEntries(collideTask.validSquares.map((s) => [s, 'correct' as const]))
+                    : {}
+                }
+              />
+            ) : (
               <ChessBoard
                 wireframe={useWireframe && !revealDanger}
                 pieces={boardPieces}
@@ -657,10 +564,109 @@ export function PathfinderDrill({
                 highlightSquares={highlights}
                 onSquareClick={attemptStep}
                 disabled={revealDanger}
-                className="w-[min(86vw,35dvh,330px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]"
               />
-
-              <div className="w-full max-w-[420px] lg:w-80 flex flex-col gap-1.5 shrink-0">
+            )
+          }
+          panel={
+            isKnight2Mode ? (
+              <>
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
+                  <p className="text-xs text-[var(--ink-secondary)] m-0">
+                    Can a Knight travel between these two squares in 2 moves?
+                  </p>
+                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                    {knightQ.squares[0]} / {knightQ.squares[1]}
+                  </div>
+                  <div className="h-9 flex items-center">
+                    {statusMsg ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
+                          !roundFailed
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        {statusMsg}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Picture 2 Knight hops from {knightQ.squares[0]}.
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={revealDanger}
+                    onClick={() => handleKnight2Answer(false)}
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] cursor-pointer transition-colors"
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    disabled={revealDanger}
+                    onClick={() => handleKnight2Answer(true)}
+                    className="py-3.5 rounded-xl font-semibold text-base border bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] cursor-pointer transition-colors"
+                  >
+                    Yes
+                  </button>
+                </div>
+                <VoiceControl compact onTranscript={handleVoice} hint='Say "Yes" or "No"' />
+              </>
+            ) : isCollideMode ? (
+              <>
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 space-y-2">
+                  <p className="text-xs text-[var(--ink-secondary)] m-0">
+                    Name any square both pieces can reach in 1 move:
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-[var(--surface-subtle)] py-1.5 px-2.5 flex items-center justify-between">
+                      <span className="text-xs font-bold text-[var(--ink-primary)]">
+                        {getPieceName(collideTask.p1.type)}
+                      </span>
+                      <span className="font-notation text-base font-bold text-[var(--accent-ring)]">
+                        {collideTask.p1.square}
+                      </span>
+                    </div>
+                    <div className="rounded-lg bg-[var(--surface-subtle)] py-1.5 px-2.5 flex items-center justify-between">
+                      <span className="text-xs font-bold text-[var(--ink-primary)]">
+                        {getPieceName(collideTask.p2.type)}
+                      </span>
+                      <span className="font-notation text-base font-bold text-[var(--accent-ring)]">
+                        {collideTask.p2.square}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-7 flex items-center">
+                    {statusMsg ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium truncate ${
+                          !roundFailed
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        {statusMsg}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Picture both pieces’ rays intersecting.
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <SanKeypad
+                  mode="square"
+                  disabled={revealDanger}
+                  onSubmit={handleCollideAnswer}
+                  placeholder="Tap intersecting square"
+                />
+                <VoiceControl compact onTranscript={handleVoice} hint='Say a shared square (e.g. "c3")' />
+              </>
+            ) : (
+              <>
                 <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-semibold text-[var(--ink-primary)] truncate">
@@ -721,10 +727,10 @@ export function PathfinderDrill({
                   placeholder="Tap next square or board"
                 />
                 <VoiceControl compact onTranscript={handleVoice} hint='Speak square (e.g. "d3")' />
-              </div>
-            </div>
-          )}
-        </div>
+              </>
+            )
+          }
+        />
       )}
     </div>
   );

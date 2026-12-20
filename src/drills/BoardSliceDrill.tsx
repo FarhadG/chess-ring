@@ -21,6 +21,7 @@ import { parseSpokenBinary } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
 
@@ -452,57 +453,56 @@ export function BoardSliceDrill({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          {/* Single-line compact mode strip */}
-          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
-            <div className="flex items-center gap-1 shrink-0">
-              {modeTabs.map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => resetSession(m)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    subMode === m
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {isFullStep && activeTask === 'find' && (
+        <DrillStage
+          topBar={
+            <>
               <div className="flex items-center gap-1 shrink-0">
-                {(
-                  [
-                    ['w', 'W'],
-                    ['b', 'B'],
-                    ['random', 'Mix'],
-                  ] as const
-                ).map(([p, label]) => (
+                {modeTabs.map(([m, label]) => (
                   <button
-                    key={p}
+                    key={m}
                     type="button"
-                    onClick={() => {
-                      setPerspective(p);
-                      setOrientation(p === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : p);
-                    }}
-                    className={`px-2 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                      perspective === p
-                        ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                        : 'text-[var(--ink-muted)]'
+                    onClick={() => resetSession(m)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      subMode === m
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
                     }`}
                   >
                     {label}
                   </button>
                 ))}
               </div>
-            )}
-          </div>
 
-          {/* Core Zero-Scroll Play Stage */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2.5 lg:gap-6">
+              {isFullStep && activeTask === 'find' && (
+                <div className="flex items-center gap-1 shrink-0">
+                  {(
+                    [
+                      ['w', 'W'],
+                      ['b', 'B'],
+                      ['random', 'Mix'],
+                    ] as const
+                  ).map(([p, label]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        setPerspective(p);
+                        setOrientation(p === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : p);
+                      }}
+                      className={`px-2 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                        perspective === p
+                          ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                          : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          }
+          board={
             <ChessBoard
               wireframe={activeTask !== 'find'}
               gridOpacity={gridOpacity}
@@ -519,43 +519,38 @@ export function BoardSliceDrill({
                     : undefined
               }
               interactive={activeTask === 'find' || activeTask === 'paint'}
-              className={
-                activeTask === 'color-map'
-                  ? 'w-[min(92vw,44dvh,380px)] lg:w-[min(50vw,calc(100dvh-120px),490px)]'
-                  : 'w-[min(92vw,54dvh,430px)] lg:w-[min(50vw,calc(100dvh-120px),500px)]'
-              }
             />
-
-            {/* Right / Bottom Action Dock */}
-            <div className="w-full max-w-[430px] lg:w-80 flex flex-col gap-2 shrink-0">
-              {activeTask === 'paint' ? (
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[var(--ink-primary)]">
-                      Tap all {darkTargets.length} dark squares in {primaryRegion.rangeLabel}
-                    </div>
-                    <div className="text-[11px] text-[var(--ink-secondary)]">
-                      {paintMissSq
-                        ? `${paintMissSq} is light — try the alternating squares.`
-                        : `Start dark at ${primaryRegion.anchorSquares.join(', ')}.`}
-                    </div>
+          }
+          panel={
+            activeTask === 'paint' ? (
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[var(--ink-primary)]">
+                    Tap all {darkTargets.length} dark squares in {primaryRegion.rangeLabel}
                   </div>
-                  <div className="font-notation text-lg font-bold text-[var(--accent-ring)] shrink-0">
-                    {paintedDark.size}/{darkTargets.length}
+                  <div className="text-[11px] text-[var(--ink-secondary)]">
+                    {paintMissSq
+                      ? `${paintMissSq} is light — try the alternating squares.`
+                      : `Start dark at ${primaryRegion.anchorSquares.join(', ')}.`}
                   </div>
                 </div>
-              ) : activeTask === 'find' ? (
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
-                      {targetSq}
+                <div className="font-notation text-lg font-bold text-[var(--accent-ring)] shrink-0">
+                  {paintedDark.size}/{darkTargets.length}
+                </div>
+              </div>
+            ) : activeTask === 'find' ? (
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                    {targetSq}
+                  </div>
+                  <div>
+                    <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                      Tap on board ({isFullStep ? 'no labels' : primaryRegion.rangeLabel})
                     </div>
-                    <div>
-                      <div className="text-xs font-medium text-[var(--ink-secondary)]">
-                        Tap on board ({isFullStep ? 'no labels' : primaryRegion.rangeLabel})
-                      </div>
+                    <div className="h-4 flex items-center text-[11px] text-[var(--ink-muted)] mt-0.5">
                       {colorEcho ? (
-                        <div className="text-[11px] text-[var(--ink-muted)] flex items-center gap-1.5 mt-0.5">
+                        <span className="flex items-center gap-1.5">
                           <span
                             className="w-2.5 h-2.5 rounded-xs border border-black/25 inline-block"
                             style={{
@@ -566,106 +561,104 @@ export function BoardSliceDrill({
                           <span>
                             {colorEcho.sq} is <strong>{colorEcho.color}</strong>
                           </span>
-                        </div>
+                        </span>
                       ) : (
-                        <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-                          Score {correct}/{index}
-                        </div>
+                        <span>Score {correct}/{index}</span>
                       )}
                     </div>
                   </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => speakSq(targetSq)}
+                  aria-label="Speak square again"
+                  className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                        {targetSq}
+                      </span>
+                      <div className="text-xs text-[var(--ink-secondary)] leading-tight">
+                        <div className="font-medium text-[var(--ink-primary)]">Dark or Light?</div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {subMode === 'fading'
+                            ? `Grid ${Math.round(gridOpacity * 100)}%`
+                            : `Anchor: ${primaryRegion.anchorSquares.join(', ')} dark`}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                        {correct}/{index}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => speakSq(targetSq)}
+                        aria-label="Repeat square"
+                        className="p-1.5 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="h-9 flex items-center">
+                    {colorFeedback ? (
+                      <div
+                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium leading-tight line-clamp-2 ${
+                          colorFeedback.ok
+                            ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
+                        }`}
+                      >
+                        <strong>{colorFeedback.ok ? 'Correct — ' : 'Missed — '}</strong>
+                        {colorFeedback.explanation}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Amber outline marks the square; color reveals after you answer.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => speakSq(targetSq)}
-                    aria-label="Speak square again"
-                    className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
+                    disabled={Boolean(colorFeedback)}
+                    onClick={() => submitColorAnswer(false)}
+                    className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] cursor-pointer transition-colors flex items-center justify-center gap-2"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/40 inline-block" />
+                    Dark
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(colorFeedback)}
+                    onClick={() => submitColorAnswer(true)}
+                    className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4] cursor-pointer transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/60 inline-block" />
+                    Light
                   </button>
                 </div>
-              ) : (
-                <>
-                  {/* Fixed-height Color Map prompt + inline feedback (zero layout shift on tap) */}
-                  <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
-                          {targetSq}
-                        </span>
-                        <div className="text-xs text-[var(--ink-secondary)] leading-tight">
-                          <div className="font-medium text-[var(--ink-primary)]">Dark or Light?</div>
-                          <div className="text-[11px] text-[var(--ink-muted)]">
-                            {subMode === 'fading'
-                              ? `Grid ${Math.round(gridOpacity * 100)}%`
-                              : `Anchor: ${primaryRegion.anchorSquares.join(', ')} dark`}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-semibold text-[var(--ink-secondary)]">
-                          {correct}/{index}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => speakSq(targetSq)}
-                          aria-label="Repeat square"
-                          className="p-1.5 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
 
-                    <div className="h-9 flex items-center">
-                      {colorFeedback ? (
-                        <div
-                          className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium leading-tight line-clamp-2 ${
-                            colorFeedback.ok
-                              ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
-                              : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
-                          }`}
-                        >
-                          <strong>{colorFeedback.ok ? 'Correct — ' : 'Missed — '}</strong>
-                          {colorFeedback.explanation}
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-[var(--ink-muted)]">
-                          Amber outline marks the square; color reveals after you answer.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Dark / Light Action Buttons */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={Boolean(colorFeedback)}
-                      onClick={() => submitColorAnswer(false)}
-                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#1F2D26] text-[#F1F5F2] border-[#1F2D26] hover:bg-[#293B32] cursor-pointer transition-colors"
-                    >
-                      Dark
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(colorFeedback)}
-                      onClick={() => submitColorAnswer(true)}
-                      className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#E7E3D5] text-[#141C18] border-[#C9C3B0] hover:bg-[#DDD8C7] cursor-pointer transition-colors"
-                    >
-                      Light
-                    </button>
-                  </div>
-
-                  <VoiceControl
-                    compact
-                    onTranscript={handleVoice}
-                    hint='Say "Dark" or "Light" (D / L)'
-                  />
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+                <VoiceControl
+                  compact
+                  onTranscript={handleVoice}
+                  hint='Say "Dark" or "Light" (D / L)'
+                />
+              </>
+            )
+          }
+        />
       )}
     </div>
   );

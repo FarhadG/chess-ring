@@ -14,6 +14,7 @@ import { parseVoiceTurnCommand } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -329,45 +330,40 @@ export function BlindTacticsDrill({
         </div>
       ) : (
         current && (
-          <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-            <div className="shrink-0 flex gap-1 overflow-x-auto">
-              {styleTabs.map(([s, label]) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => resetSession(s)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                    style === s
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
-              {phase === 'study' && studyFormat === 'textual' ? (
-                <div className="w-full max-w-[400px] bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-                  <div className="text-xs font-semibold text-[var(--ink-primary)]">
-                    Build this position in your mind ({textSummary.turn} to move)
+          <DrillStage
+            topBar={
+              <div className="flex gap-1 shrink-0">
+                {styleTabs.map(([s, label]) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => resetSession(s)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      style === s
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            }
+            board={
+              phase === 'study' && studyFormat === 'textual' ? (
+                <div className="w-full aspect-square bg-[#262421] text-[#EFF4F1] rounded-[4px] p-4 flex flex-col justify-center gap-3 overflow-hidden">
+                  <div className="text-xs font-semibold text-[#C9C6BF]">
+                    Build position ({textSummary.turn} to move)
                   </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="p-2.5 rounded-xl bg-[var(--surface-subtle)]">
-                      <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
-                        White
-                      </div>
-                      <div className="font-notation text-[var(--ink-primary)]">
-                        {textSummary.white.join(', ')}
-                      </div>
+                  <div className="p-2.5 rounded-lg bg-[#34312D]">
+                    <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">White</div>
+                    <div className="font-notation text-xs text-white">
+                      {textSummary.white.join(', ')}
                     </div>
-                    <div className="p-2.5 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
-                      <div className="text-[11px] font-semibold text-[#9EB0A5] mb-0.5">
-                        Black
-                      </div>
-                      <div className="font-notation">{textSummary.black.join(', ')}</div>
-                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#1D1B18]">
+                    <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">Black</div>
+                    <div className="font-notation text-xs text-[#E4E1DA]">{textSummary.black.join(', ')}</div>
                   </div>
                 </div>
               ) : (
@@ -391,15 +387,11 @@ export function BlindTacticsDrill({
                   selectedSquare={selectedSq}
                   onSquareClick={handleBoardClick}
                   disabled={phase !== 'solve'}
-                  className={
-                    phase === 'solve'
-                      ? 'w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
-                      : 'w-[min(90vw,50dvh,400px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
-                  }
                 />
-              )}
-
-              <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-1.5 shrink-0">
+              )
+            }
+            panel={
+              <>
                 <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-xs sm:text-sm font-bold m-0 text-[var(--ink-primary)] truncate">
@@ -517,9 +509,9 @@ export function BlindTacticsDrill({
                     />
                   </>
                 )}
-              </div>
-            </div>
-          </div>
+              </>
+            }
+          />
         )
       )}
     </div>

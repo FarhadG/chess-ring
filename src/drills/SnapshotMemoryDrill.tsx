@@ -15,6 +15,7 @@ import { parseSpokenBinary, parseSpokenSquare } from '../engine/voiceParser';
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -210,45 +211,46 @@ export function SnapshotMemoryDrill({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          <div className="shrink-0 flex gap-1 overflow-x-auto">
-            {(
-              [
-                ['tokens', 'Colored Tokens (5p)'],
-                ['blank', 'Blank Board (6p)'],
-                ['text', 'Text List (6p)'],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => resetSession(m)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                  mode === m
-                    ? 'bg-[var(--accent-ring)] text-white'
-                    : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2.5 lg:gap-6">
-            {phase === 'study' && mode === 'text' ? (
-              <div className="w-full max-w-[400px] bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-                <div className="text-xs font-semibold text-[var(--ink-primary)]">
-                  Build this position in your head (no diagram)
+        <DrillStage
+          topBar={
+            <div className="flex gap-1 shrink-0">
+              {(
+                [
+                  ['tokens', 'Colored Tokens (5p)'],
+                  ['blank', 'Blank Board (6p)'],
+                  ['text', 'Text List (6p)'],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => resetSession(m)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    mode === m
+                      ? 'bg-[var(--accent-ring)] text-white'
+                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          }
+          board={
+            phase === 'study' && mode === 'text' ? (
+              <div className="w-full aspect-square bg-[#262421] text-[#EFF4F1] rounded-[4px] p-4 flex flex-col justify-center gap-3 overflow-hidden">
+                <div className="text-xs font-semibold text-[#C9C6BF]">
+                  Build this position in your head
                 </div>
-                <div className="p-3 rounded-xl bg-[var(--surface-subtle)]">
-                  <div className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">White</div>
-                  <div className="font-notation text-xs text-[var(--ink-primary)]">
+                <div className="p-2.5 rounded-lg bg-[#34312D]">
+                  <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">White</div>
+                  <div className="font-notation text-xs text-white">
                     {whiteList.join(', ')}
                   </div>
                 </div>
-                <div className="p-3 rounded-xl bg-[#1F2C25] text-[#EFF4F1]">
-                  <div className="text-[11px] font-semibold text-[#9EB0A5] mb-0.5">Black</div>
-                  <div className="font-notation text-xs">{blackList.join(', ')}</div>
+                <div className="p-2.5 rounded-lg bg-[#1D1B18]">
+                  <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">Black</div>
+                  <div className="font-notation text-xs text-[#E4E1DA]">{blackList.join(', ')}</div>
                 </div>
               </div>
             ) : (
@@ -262,15 +264,11 @@ export function SnapshotMemoryDrill({
                   }
                 }}
                 interactive={phase === 'probe' && currentProbe?.answerType === 'square'}
-                className={
-                  phase === 'probe'
-                    ? 'w-[min(86vw,35dvh,330px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
-                    : 'w-[min(90vw,50dvh,400px)] lg:w-[min(48vw,calc(100dvh-120px),470px)]'
-                }
               />
-            )}
-
-            <div className="w-full max-w-[420px] lg:w-84 flex flex-col gap-2 shrink-0">
+            )
+          }
+          panel={
+            <>
               <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
                 {phase === 'study' && (
                   <>
@@ -399,9 +397,9 @@ export function SnapshotMemoryDrill({
                   />
                 </>
               )}
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </div>
   );

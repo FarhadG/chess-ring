@@ -21,14 +21,14 @@
   --accent-coral: #b83a2d;
   --accent-coral-soft: #fbe9e7;
 
-  /* Tournament club board colors */
-  --sq-light: #e7e3d5;
-  --sq-dark: #6d8c78;
-  --sq-light-blind: #24312b;
-  --sq-dark-blind: #1b2520;
-  --sq-select: #d8a738;
-  --sq-last-light: #d7dca0;
-  --sq-last-dark: #8ca860;
+  /* Default Chess.com Green board colors */
+  --sq-light: #eeeed2;
+  --sq-dark: #769656;
+  --sq-light-blind: #312e2b;
+  --sq-dark-blind: #262421;
+  --sq-select: #f5f682;
+  --sq-last-light: #f5f682;
+  --sq-last-dark: #baca44;
   --sq-danger: rgba(184, 58, 45, 0.55);
   --sq-target: rgba(31, 111, 80, 0.45);
 }

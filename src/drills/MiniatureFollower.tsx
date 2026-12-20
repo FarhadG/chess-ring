@@ -14,6 +14,7 @@ import { parseSpokenSquare, parseVoiceTurnCommand } from '../engine/voiceParser'
 import { soundEngine } from '../audio/soundEngine';
 import { ChessBoard } from '../components/ChessBoard';
 import { DrillHeader } from '../components/DrillHeader';
+import { DrillStage } from '../components/DrillStage';
 import { SanKeypad } from '../components/SanKeypad';
 import { SessionSummary } from '../components/SessionSummary';
 import { VoiceControl } from '../components/VoiceControl';
@@ -318,74 +319,70 @@ export function MiniatureFollower({
           />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 max-w-4xl mx-auto w-full px-3 py-2 flex flex-col gap-2">
-          {/* Compact inline game + sheet controls */}
-          <div className="shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
-            <select
-              value={selectedGame.id}
-              onChange={(e) => {
-                const found = filteredGames.find((g) => g.id === e.target.value);
-                if (found) resetGame(found);
-              }}
-              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] shrink-0"
-            >
-              {filteredGames.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.title} ({g.moves.length}p)
-                </option>
-              ))}
-            </select>
-
-            <div className="flex gap-1 shrink-0">
-              {(
-                [
-                  ['full', 'Full'],
-                  ['last-2', 'Last 2'],
-                  ['audio-only', 'Audio'],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setSheetMode(m)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                    sheetMode === m
-                      ? 'bg-[var(--accent-ring)] text-white'
-                      : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center justify-center gap-2 lg:gap-6">
-            <div className="flex flex-col items-center gap-1 shrink-0">
-              <ChessBoard
-                pieces={boardMapFromFen(fen)}
-                visibility={boardVisible ? 'normal' : 'blank'}
-                showCoordinates={settings.showCoordinates}
-                lastMove={boardVisible ? lastMove : null}
-                onSquareClick={(sq) => {
-                  if (activeCheck?.answerType === 'square') submitCheckAnswer(sq);
+        <DrillStage
+          topBar={
+            <>
+              <select
+                value={selectedGame.id}
+                onChange={(e) => {
+                  const found = filteredGames.find((g) => g.id === e.target.value);
+                  if (found) resetGame(found);
                 }}
-                interactive={activeCheck?.answerType === 'square'}
-                className={
-                  activeCheck
-                    ? 'w-[min(82vw,32dvh,310px)] lg:w-[min(48vw,calc(100dvh-130px),470px)]'
-                    : 'w-[min(90vw,46dvh,390px)] lg:w-[min(48vw,calc(100dvh-130px),470px)]'
-                }
-              />
-              <div className="w-full flex items-center justify-between text-[11px] text-[var(--ink-secondary)] px-1">
-                <span>{boardVisible ? 'Verified' : `Blind streak: ${blindStreak}p`}</span>
-                <span>
-                  Checks {checksCorrect}/{checksTotal} · Peeks {peeksUsed}
-                </span>
-              </div>
-            </div>
+                className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)] shrink-0"
+              >
+                {filteredGames.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.title} ({g.moves.length}p)
+                  </option>
+                ))}
+              </select>
 
-            <div className="w-full max-w-[420px] lg:w-88 flex flex-col gap-1.5 shrink-0">
+              <div className="flex gap-1 shrink-0">
+                {(
+                  [
+                    ['full', 'Full'],
+                    ['last-2', 'Last 2'],
+                    ['audio-only', 'Audio'],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSheetMode(m)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                      sheetMode === m
+                        ? 'bg-[var(--accent-ring)] text-white'
+                        : 'bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          }
+          board={
+            <ChessBoard
+              pieces={boardMapFromFen(fen)}
+              visibility={boardVisible ? 'normal' : 'blank'}
+              showCoordinates={settings.showCoordinates}
+              lastMove={boardVisible ? lastMove : null}
+              onSquareClick={(sq) => {
+                if (activeCheck?.answerType === 'square') submitCheckAnswer(sq);
+              }}
+              interactive={activeCheck?.answerType === 'square'}
+            />
+          }
+          boardFooter={
+            <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)] px-0.5">
+              <span>{boardVisible ? 'Verified' : `Blind streak: ${blindStreak}p`}</span>
+              <span>
+                Checks {checksCorrect}/{checksTotal} · Peeks {peeksUsed}
+              </span>
+            </div>
+          }
+          panel={
+            <>
               <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
@@ -522,9 +519,9 @@ export function MiniatureFollower({
                   />
                 </>
               )}
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </div>
   );
