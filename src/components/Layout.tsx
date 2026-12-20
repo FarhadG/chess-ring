@@ -36,7 +36,7 @@ export function Layout({
   return (
     <div className="min-h-full flex flex-col lg:flex-row bg-[var(--surface-canvas)]">
       {/* Desktop Left Rail */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] px-4 py-6 sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 xl:w-64 lg:shrink-0 bg-[var(--surface-panel)] border-r border-[var(--border-subtle)] px-4 py-6 sticky top-0 h-screen">
         <div className="flex items-center gap-2.5 px-2 mb-8">
           <img src={ICON_SRC} alt="" className="w-8 h-8 rounded-lg" />
           <div>
@@ -136,7 +136,7 @@ export function Layout({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-[920px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:pb-12">
+      <main className="flex-1 w-full max-w-[960px] xl:max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-24 lg:pb-12">
         {children}
       </main>
 

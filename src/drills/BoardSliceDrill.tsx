@@ -541,7 +541,7 @@ export function BoardSliceDrill({
             ) : activeTask === 'find' ? (
               <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                  <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {targetSq}
                   </div>
                   <div>
@@ -579,15 +579,15 @@ export function BoardSliceDrill({
               </div>
             ) : (
               <>
-                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 space-y-1.5">
+                <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-3.5 py-2.5 xl:p-4 space-y-1.5 xl:space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                      <span className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                         {targetSq}
                       </span>
-                      <div className="text-xs text-[var(--ink-secondary)] leading-tight">
+                      <div className="text-xs xl:text-sm text-[var(--ink-secondary)] leading-tight">
                         <div className="font-medium text-[var(--ink-primary)]">Dark or Light?</div>
-                        <div className="text-[11px] text-[var(--ink-muted)]">
+                        <div className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
                           {subMode === 'fading'
                             ? `Grid ${Math.round(gridOpacity * 100)}%`
                             : `Anchor: ${primaryRegion.anchorSquares.join(', ')} dark`}
@@ -595,7 +595,7 @@ export function BoardSliceDrill({
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                      <span className="text-xs xl:text-sm font-semibold text-[var(--ink-secondary)]">
                         {correct}/{index}
                       </span>
                       <button
@@ -609,10 +609,10 @@ export function BoardSliceDrill({
                     </div>
                   </div>
 
-                  <div className="h-9 flex items-center">
+                  <div className="h-9 xl:h-11 flex items-center">
                     {colorFeedback ? (
                       <div
-                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] font-medium leading-tight line-clamp-2 ${
+                        className={`w-full rounded-lg px-2.5 py-1 text-[11px] xl:text-xs font-medium leading-tight line-clamp-2 ${
                           colorFeedback.ok
                             ? 'bg-[var(--accent-ring-soft)] text-[var(--accent-ring)]'
                             : 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]'
@@ -622,7 +622,7 @@ export function BoardSliceDrill({
                         {colorFeedback.explanation}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-[var(--ink-muted)]">
+                      <span className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
                         Amber outline marks the square; color reveals after you answer.
                       </span>
                     )}
@@ -634,7 +634,7 @@ export function BoardSliceDrill({
                     type="button"
                     disabled={Boolean(colorFeedback)}
                     onClick={() => submitColorAnswer(false)}
-                    className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] cursor-pointer transition-colors flex items-center justify-center gap-2"
+                    className="py-3 xl:py-4 rounded-xl font-semibold text-sm sm:text-base xl:text-lg border bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636] cursor-pointer transition-colors flex items-center justify-center gap-2"
                   >
                     <span className="w-3.5 h-3.5 rounded-xs bg-[#769656] border border-white/40 inline-block" />
                     Dark
@@ -643,7 +643,7 @@ export function BoardSliceDrill({
                     type="button"
                     disabled={Boolean(colorFeedback)}
                     onClick={() => submitColorAnswer(true)}
-                    className="py-3 rounded-xl font-semibold text-sm sm:text-base border bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4] cursor-pointer transition-colors flex items-center justify-center gap-2"
+                    className="py-3 xl:py-4 rounded-xl font-semibold text-sm sm:text-base xl:text-lg border bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4] cursor-pointer transition-colors flex items-center justify-center gap-2"
                   >
                     <span className="w-3.5 h-3.5 rounded-xs bg-[#EEEED2] border border-[#769656]/60 inline-block" />
                     Light

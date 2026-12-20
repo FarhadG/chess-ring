@@ -383,9 +383,9 @@ export function MiniatureFollower({
           }
           panel={
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-3 space-y-2">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 sm:p-3 xl:p-4 space-y-1.5 sm:space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[var(--ink-muted)] truncate">
+                  <span className="text-[11px] xl:text-xs font-medium text-[var(--ink-muted)] truncate">
                     Ply {ply}/{selectedGame.moves.length} · {selectedGame.players}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
@@ -395,7 +395,7 @@ export function MiniatureFollower({
                         onClick={() =>
                           void soundEngine.speakSan(selectedGame.moves[ply - 1], settings.speechRate)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] xl:text-xs text-[var(--ink-secondary)] cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                         Repeat
@@ -409,7 +409,7 @@ export function MiniatureFollower({
                           setAnchorNote(a.spokenText);
                           if (settings.audioEnabled) soundEngine.speakFreeText(a.spokenText, settings.speechRate);
                         }}
-                        className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-ring)] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] xl:text-xs text-[var(--accent-ring)] cursor-pointer"
                       >
                         <Compass className="w-3.5 h-3.5" />
                         Anchor
@@ -418,7 +418,7 @@ export function MiniatureFollower({
                   </div>
                 </div>
 
-                <div className="font-notation text-[11px] bg-[var(--surface-subtle)] rounded-lg p-2 max-h-14 lg:max-h-24 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
+                <div className="font-notation text-[11px] xl:text-xs bg-[var(--surface-subtle)] rounded-lg p-1.5 sm:p-2 max-h-10 sm:max-h-14 lg:max-h-28 overflow-y-auto leading-relaxed text-[var(--ink-primary)]">
                   {ply === 0 ? (
                     'Starting position. Press Next move to begin.'
                   ) : sheetMode === 'audio-only' && !boardVisible ? (

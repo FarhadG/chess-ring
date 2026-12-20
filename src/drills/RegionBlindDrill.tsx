@@ -513,11 +513,11 @@ export function RegionBlindDrill({
             </div>
           ) : (
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 space-y-2">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 xl:p-5 space-y-2 xl:space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-[11px] text-[var(--ink-secondary)] m-0">{promptLead}</p>
-                    <div className="font-notation text-4xl sm:text-5xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
+                    <p className="text-[11px] xl:text-xs text-[var(--ink-secondary)] m-0">{promptLead}</p>
+                    <div className="font-notation text-4xl sm:text-5xl xl:text-6xl font-bold tracking-tight text-[var(--ink-primary)] leading-none mt-1">
                       {question.squares.length === 1
                         ? question.squares[0]
                         : `${question.squares[0]} / ${question.squares[1]}`}
@@ -529,11 +529,11 @@ export function RegionBlindDrill({
                     aria-label="Listen again"
                     className="p-2 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer shrink-0"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <Volume2 className="w-4 h-4 xl:w-5 xl:h-5" />
                   </button>
                 </div>
 
-                <div className="h-10 flex items-center">
+                <div className="h-10 xl:h-11 flex items-center">
                   {feedback ? (
                     <div
                       className={`w-full rounded-lg px-2.5 py-1 text-xs font-medium leading-tight line-clamp-2 ${
@@ -546,7 +546,7 @@ export function RegionBlindDrill({
                       {feedback.text}
                     </div>
                   ) : (
-                    <span className="text-[11px] text-[var(--ink-muted)]">
+                    <span className="text-[11px] xl:text-xs text-[var(--ink-muted)]">
                       {alwaysRevealBoard
                         ? 'Answer first — the board confirms in place.'
                         : 'Board reveals only on misses.'}
@@ -560,7 +560,7 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(false)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
+                  className={`py-3 sm:py-3.5 xl:py-4 rounded-xl font-semibold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
                       ? 'bg-[#58743E] text-white border-[#496133] hover:bg-[#4D6636]'
                       : 'bg-[var(--surface-panel)] text-[var(--ink-primary)] border-[var(--border-strong)] hover:bg-[var(--surface-subtle)]'
@@ -575,7 +575,7 @@ export function RegionBlindDrill({
                   type="button"
                   disabled={Boolean(feedback)}
                   onClick={() => submitBinary(true)}
-                  className={`py-3.5 rounded-xl font-semibold text-base border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
+                  className={`py-3 sm:py-3.5 xl:py-4 rounded-xl font-semibold text-base xl:text-lg border cursor-pointer transition-colors flex items-center justify-center gap-2 ${
                     isColorMode
                       ? 'bg-[#EEEED2] text-[#2F3E21] border-[#C9C9A8] hover:bg-[#E4E4C4]'
                       : 'bg-[var(--accent-ring)] text-white border-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)]'

@@ -84,7 +84,7 @@ export function VoiceControl({
           type="button"
           onClick={toggle}
           className={`flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors cursor-pointer shrink-0 ${
-            compact ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:text-sm'
+            compact ? 'px-2.5 py-1 sm:py-1.5 text-xs' : 'px-3 py-2 text-xs sm:text-sm'
           } ${
             listening
               ? 'bg-[var(--accent-coral)] text-white'

@@ -822,7 +822,7 @@ export function PieceFamilyDrill({
                     <strong className="font-notation text-[var(--ink-primary)]">{checkTask.from}</strong>{' '}
                     attack this square in 1 move?
                   </p>
-                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                  <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {checkTask.from} → {checkTask.target}
                   </div>
                   <div className="h-9 flex items-center">
@@ -869,7 +869,7 @@ export function PieceFamilyDrill({
                   <p className="text-xs text-[var(--ink-secondary)] m-0">
                     Can a Knight travel between these squares in 2 moves?
                   </p>
-                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                  <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {orbitQ.squares[0]} / {orbitQ.squares[1]}
                   </div>
                   <div className="h-9 flex items-center">

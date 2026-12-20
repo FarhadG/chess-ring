@@ -66,9 +66,9 @@ export function SanKeypad({
   };
 
   return (
-    <div className="w-full bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2 select-none">
+    <div className="san-keypad w-full bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl select-none">
       {/* Draft display + quick match pills */}
-      <div className="flex items-center gap-1.5 mb-1.5 min-h-[32px]">
+      <div className="san-keypad-draft flex items-center gap-1.5">
         <div className="flex-1 flex items-center justify-between px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-subtle)]">
           <span
             className={`font-notation text-xs sm:text-sm font-medium truncate ${
@@ -94,7 +94,7 @@ export function SanKeypad({
             type="button"
             disabled={!draft || disabled}
             onClick={handleSubmit}
-            className="px-3 py-1.5 rounded-lg font-medium text-xs sm:text-sm text-white bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+            className="px-3 py-1 rounded-lg font-medium text-xs sm:text-sm text-white bg-[var(--accent-ring)] hover:bg-[var(--accent-ring-hover)] disabled:opacity-40 flex items-center gap-1 cursor-pointer"
           >
             <CornerDownLeft className="w-3.5 h-3.5" />
             Play
@@ -104,7 +104,7 @@ export function SanKeypad({
 
       {/* Live legal SAN completions */}
       {matchingSans.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-1.5">
+        <div className="flex flex-wrap gap-1 mb-1">
           {matchingSans.map((san) => (
             <button
               key={san}
@@ -131,7 +131,7 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(p)}
-              className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[#EAF0EC] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+              className="san-keypad-key font-notation rounded-md font-semibold bg-[#EAF0EC] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             >
               {p}
             </button>
@@ -140,7 +140,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('x')}
-            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] cursor-pointer"
+            className="san-keypad-key font-notation rounded-md font-semibold bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] cursor-pointer"
             title="Capture"
           >
             ×
@@ -149,7 +149,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O')}
-            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[11px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key font-notation rounded-md font-medium !text-[11px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             title="Castle kingside"
           >
             O-O
@@ -158,7 +158,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append('O-O-O')}
-            className="font-notation h-8 sm:h-9 rounded-md font-medium text-[10px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key font-notation rounded-md font-medium !text-[10px] bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
             title="Castle queenside"
           >
             O-O-O
@@ -176,7 +176,7 @@ export function SanKeypad({
               type="button"
               disabled={disabled}
               onClick={() => append(f)}
-              className={`font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm cursor-pointer transition-colors ${
+              className={`san-keypad-key font-notation rounded-md font-semibold cursor-pointer transition-colors ${
                 active
                   ? 'bg-[var(--accent-ring)] text-white'
                   : 'bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)]'
@@ -196,7 +196,7 @@ export function SanKeypad({
             type="button"
             disabled={disabled}
             onClick={() => append(r)}
-            className="font-notation h-8 sm:h-9 rounded-md font-semibold text-xs sm:text-sm bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
+            className="san-keypad-key font-notation rounded-md font-semibold bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] cursor-pointer"
           >
             {r}
           </button>

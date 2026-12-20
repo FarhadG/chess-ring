@@ -31,6 +31,275 @@
   --sq-last-dark: #baca44;
   --sq-danger: rgba(184, 58, 45, 0.55);
   --sq-target: rgba(31, 111, 80, 0.45);
+
+  /* =======================================================================
+     Canonical Responsive Drill Stage
+     Board dimensions and screen coordinates depend ONLY on the viewport
+     class — never on drill type, phase, or feedback state — so Steps 1–23
+     keep the exact same board size and position at any given resolution.
+     ======================================================================= */
+  --stage-pad-x: 12px;
+  --stage-pad-y: 6px;
+  --stage-topbar-h: 32px;
+  --stage-gap: 6px;
+  --stage-board-size: clamp(
+    200px,
+    min(calc(100vw - 24px), calc(100dvh - 384px)),
+    440px
+  );
+  --stage-panel-width: min(calc(100vw - 24px), 440px);
+  --stage-content-width: var(--stage-panel-width);
+}
+
+/* Tall mobile portrait (e.g. 390x844, 412x915, 430x932) */
+@media (max-width: 767px) and (min-height: 760px) {
+  :root {
+    --stage-pad-y: 8px;
+    --stage-gap: 10px;
+    --stage-board-size: clamp(
+      260px,
+      min(calc(100vw - 24px), calc(100dvh - 412px)),
+      440px
+    );
+  }
+}
+
+/* Tablet portrait (e.g. iPad 768x1024, iPad Air 820x1180) */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
+  :root {
+    --stage-pad-x: 24px;
+    --stage-pad-y: 12px;
+    --stage-topbar-h: 36px;
+    --stage-gap: 14px;
+    --stage-board-size: clamp(
+      340px,
+      min(calc(100vw - 48px), calc(100dvh - 456px)),
+      620px
+    );
+    --stage-panel-width: var(--stage-board-size);
+    --stage-content-width: var(--stage-board-size);
+  }
+}
+
+/* Short landscape (rotated phones & short desktop windows <= 560px tall) */
+@media (min-width: 640px) and (max-height: 560px) and (orientation: landscape) {
+  :root {
+    --stage-pad-x: 16px;
+    --stage-pad-y: 6px;
+    --stage-topbar-h: 28px;
+    --stage-gap: 16px;
+    --stage-panel-width: 304px;
+    --stage-board-size: clamp(
+      196px,
+      min(calc(100vw - 352px), calc(100dvh - 126px)),
+      460px
+    );
+    --stage-content-width: calc(
+      var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
+    );
+  }
+}
+
+/* Tablet landscape / split-screen desktop (768px–1023px landscape) */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: landscape) and (min-height: 561px) {
+  :root {
+    --stage-pad-x: 20px;
+    --stage-pad-y: 10px;
+    --stage-topbar-h: 34px;
+    --stage-gap: 20px;
+    --stage-panel-width: 320px;
+    --stage-board-size: clamp(
+      320px,
+      min(calc(100vw - 380px), calc(100dvh - 152px)),
+      580px
+    );
+    --stage-content-width: calc(
+      var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
+    );
+  }
+}
+
+/* Laptop / standard desktop / iPad Pro (1024px–1439px) */
+@media (min-width: 1024px) and (min-height: 561px) {
+  :root {
+    --stage-pad-x: 24px;
+    --stage-pad-y: 12px;
+    --stage-topbar-h: 36px;
+    --stage-gap: 28px;
+    --stage-panel-width: 364px;
+    --stage-board-size: clamp(
+      360px,
+      min(calc(100vw - 440px), calc(100dvh - 156px)),
+      680px
+    );
+    --stage-content-width: calc(
+      var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
+    );
+  }
+}
+
+/* Desktop (1440px–1799px) */
+@media (min-width: 1440px) and (min-height: 561px) {
+  :root {
+    --stage-pad-x: 32px;
+    --stage-pad-y: 14px;
+    --stage-topbar-h: 36px;
+    --stage-gap: 32px;
+    --stage-panel-width: 392px;
+    --stage-board-size: clamp(
+      420px,
+      min(calc(100vw - 488px), calc(100dvh - 148px)),
+      740px
+    );
+    --stage-content-width: calc(
+      var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
+    );
+  }
+}
+
+/* Large / 1080p / 4K desktop (>= 1800px) */
+@media (min-width: 1800px) and (min-height: 561px) {
+  :root {
+    --stage-pad-x: 40px;
+    --stage-pad-y: 16px;
+    --stage-topbar-h: 38px;
+    --stage-gap: 36px;
+    --stage-panel-width: 420px;
+    --stage-board-size: clamp(
+      460px,
+      min(calc(100vw - 536px), calc(100dvh - 156px)),
+      820px
+    );
+    --stage-content-width: calc(
+      var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
+    );
+  }
+}
+
+.drill-stage-shell {
+  padding: var(--stage-pad-y) var(--stage-pad-x);
+  gap: var(--stage-gap);
+}
+
+.drill-stage-topbar {
+  width: var(--stage-content-width);
+  max-width: 100%;
+  height: var(--stage-topbar-h);
+}
+
+.drill-stage-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--stage-gap);
+  width: var(--stage-content-width);
+  max-width: 100%;
+}
+
+.drill-stage-board-slot {
+  width: var(--stage-board-size);
+  height: var(--stage-board-size);
+  flex-shrink: 0;
+}
+
+.drill-stage-board-footer {
+  width: var(--stage-board-size);
+}
+
+.drill-stage-panel {
+  width: var(--stage-panel-width);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-height: 740px) {
+  .drill-stage-panel {
+    gap: 6px;
+  }
+}
+
+/* Switch to side-by-side layout on desktop (>= 1024px) or landscape (>= 640px) */
+@media (min-width: 1024px), (min-width: 640px) and (orientation: landscape) {
+  .drill-stage-body {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+  }
+}
+
+/* Safety scroll strictly inside the right panel on ultra-short landscape phones */
+@media (min-width: 640px) and (max-height: 560px) and (orientation: landscape) {
+  .drill-stage-panel {
+    max-height: calc(100dvh - 88px);
+    overflow-y: auto;
+  }
+}
+
+/* Responsive SAN keypad density */
+.san-keypad {
+  padding: 8px;
+}
+.san-keypad-draft {
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.san-keypad-key {
+  height: 34px;
+  font-size: 13px;
+}
+@media (max-height: 740px) {
+  .san-keypad {
+    padding: 6px;
+  }
+  .san-keypad-draft {
+    min-height: 28px;
+    margin-bottom: 4px;
+  }
+  .san-keypad-key {
+    height: 28px;
+    font-size: 12px;
+  }
+}
+@media (min-width: 1280px) and (min-height: 740px) {
+  .san-keypad {
+    padding: 10px;
+  }
+  .san-keypad-draft {
+    min-height: 36px;
+    margin-bottom: 8px;
+  }
+  .san-keypad-key {
+    height: 38px;
+    font-size: 14px;
+  }
+}
+
+/* Container-scaled Chess.com board elements */
+.chess-board-container {
+  container-type: inline-size;
+}
+.chess-board-coord {
+  font-size: clamp(9.5px, 2.65cqw, 20px);
+  line-height: 1;
+}
+.chess-board-outline {
+  inset: clamp(1.5px, 0.35cqw, 3.5px);
+  border-width: clamp(2.5px, 0.65cqw, 5px);
+}
+.chess-board-target {
+  inset: clamp(2px, 0.5cqw, 4px);
+  border-width: clamp(2.5px, 0.6cqw, 4.5px);
+}
+.chess-board-capture-ring {
+  inset: 5%;
+  border-width: clamp(3px, 0.85cqw, 7px);
+}
+.chess-board-hidden-label {
+  font-size: clamp(13px, 2.7cqw, 20px);
 }
 
 * {

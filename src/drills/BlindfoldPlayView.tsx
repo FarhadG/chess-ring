@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Volume2,
+  X,
 } from 'lucide-react';
 import type {
   ActiveGameSnapshot,
@@ -705,7 +706,7 @@ export function BlindfoldPlayView({
                         startNewGame(found, 'w', found.recommendedElo);
                       }
                     }}
-                    className="text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
+                    className="max-w-[116px] sm:max-w-none truncate text-xs font-semibold px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
                   >
                     {MINI_GAME_SETUPS.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -761,7 +762,7 @@ export function BlindfoldPlayView({
           }
           overlay={
             optionsOpen ? (
-              <div className="absolute top-11 inset-x-3 z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="absolute top-11 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[920px] z-30 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-lg rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div>
                   <div className="flex justify-between font-medium text-[var(--ink-secondary)] mb-1">
                     <span>Bot strength</span>
@@ -907,9 +908,37 @@ export function BlindfoldPlayView({
           }
           panel={
             <>
-              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2.5 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0 font-notation text-[11px] bg-[var(--surface-subtle)] rounded-lg px-2 py-1 truncate lg:whitespace-normal lg:max-h-16 lg:overflow-y-auto text-[var(--ink-primary)]">
+              <div className="bg-[var(--surface-panel)] border border-[var(--border-subtle)] rounded-xl p-2 sm:p-2.5 xl:p-3 space-y-1.5">
+                {/* Mobile: swap move strip for active message so panel height never overflows short screens */}
+                {(errorMessage || anchorMessage) && (
+                  <div
+                    className={`lg:hidden flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] leading-tight ${
+                      errorMessage
+                        ? 'bg-[var(--accent-coral-soft)] text-[var(--accent-coral)] font-medium'
+                        : 'bg-[var(--accent-ring-soft)] text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    <span className="truncate">{errorMessage ?? anchorMessage}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErrorMessage(null);
+                        setAnchorMessage(null);
+                      }}
+                      aria-label="Dismiss message"
+                      className="p-0.5 shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className={`items-center gap-2 ${
+                    errorMessage || anchorMessage ? 'hidden lg:flex' : 'flex'
+                  }`}
+                >
+                  <div className="flex-1 min-w-0 font-notation text-[11px] xl:text-xs bg-[var(--surface-subtle)] rounded-lg px-2 py-1 truncate lg:whitespace-normal lg:max-h-20 lg:overflow-y-auto text-[var(--ink-primary)]">
                     {history.length === 0
                       ? 'Make your first move (tap board, keypad, or voice).'
                       : history.map((mv, idx) => (
@@ -929,86 +958,97 @@ export function BlindfoldPlayView({
                   <button
                     type="button"
                     onClick={() => void handleReplayLastTwo()}
-                    className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1 text-[11px] xl:text-xs px-2 py-1 rounded-md bg-[var(--surface-subtle)] text-[var(--ink-primary)] cursor-pointer"
                   >
                     <Volume2 className="w-3 h-3" />
                     Last 2
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1">
-                  <button
-                    type="button"
-                    onClick={handleVerbalRecap}
-                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Compass className="w-3 h-3 text-[var(--accent-ring)]" />
-                    Anchor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQueryOpen((q) => !q)}
-                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <HelpCircle className="w-3 h-3 text-[var(--accent-ring)]" />
-                    Query
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePeek('tokens')}
-                    disabled={mode === 'blindfold-game'}
-                    className="py-1.5 px-1.5 rounded-lg text-[11px] font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    Tokens
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePeek('normal')}
-                    disabled={peekBudget !== 99 && peeksUsed >= peekBudget}
-                    className="py-1.5 px-1.5 rounded-lg border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <Eye className="w-3 h-3" />
-                    {peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget}
-                  </button>
-                </div>
-
-                {queryOpen && (
-                  <div className="flex flex-wrap gap-1 pt-1 border-t border-[var(--border-subtle)]">
-                    {(
-                      [
-                        ['k', 'Kings'],
-                        ['q', 'Queens'],
-                        ['r', 'Rooks'],
-                        ['b', 'Bishops'],
-                        ['n', 'Knights'],
-                      ] as Array<[PieceType, string]>
-                    ).map(([pt, label]) => (
-                      <button
-                        key={pt}
-                        type="button"
-                        onClick={() => {
-                          const msg = queryPieceLocations(fen, pt);
-                          setAnchorMessage(msg);
-                          if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
-                          setQueryOpen(false);
-                        }}
-                        className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] font-medium cursor-pointer"
-                      >
-                        {label}
-                      </button>
-                    ))}
+                {queryOpen ? (
+                  <div className="flex items-center gap-1">
+                    <div className="flex-1 grid grid-cols-5 gap-1">
+                      {(
+                        [
+                          ['k', 'K'],
+                          ['q', 'Q'],
+                          ['r', 'R'],
+                          ['b', 'B'],
+                          ['n', 'N'],
+                        ] as Array<[PieceType, string]>
+                      ).map(([pt, label]) => (
+                        <button
+                          key={pt}
+                          type="button"
+                          onClick={() => {
+                            const msg = queryPieceLocations(fen, pt);
+                            setAnchorMessage(msg);
+                            if (settings.audioEnabled) soundEngine.speakFreeText(msg, settings.speechRate);
+                            setQueryOpen(false);
+                          }}
+                          title={`Locate ${label}`}
+                          className="py-1.5 rounded-lg bg-[var(--accent-ring-soft)] text-[var(--accent-ring)] text-[11px] xl:text-xs font-notation font-bold cursor-pointer"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setQueryOpen(false)}
+                      aria-label="Close piece query"
+                      className="p-1.5 rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-secondary)] cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-4 gap-1">
+                    <button
+                      type="button"
+                      onClick={handleVerbalRecap}
+                      className="py-1 sm:py-1.5 px-1.5 rounded-lg text-[11px] xl:text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Compass className="w-3 h-3 text-[var(--accent-ring)]" />
+                      Anchor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQueryOpen(true)}
+                      className="py-1 sm:py-1.5 px-1.5 rounded-lg text-[11px] xl:text-xs font-medium bg-[var(--surface-subtle)] hover:bg-[#DCE6DF] text-[var(--ink-primary)] flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <HelpCircle className="w-3 h-3 text-[var(--accent-ring)]" />
+                      Query
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePeek('tokens')}
+                      disabled={mode === 'blindfold-game'}
+                      className="py-1 sm:py-1.5 px-1.5 rounded-lg text-[11px] xl:text-xs font-medium bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Tokens
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePeek('normal')}
+                      disabled={peekBudget !== 99 && peeksUsed >= peekBudget}
+                      className="py-1 sm:py-1.5 px-1.5 rounded-lg border border-[var(--border-subtle)] text-[11px] xl:text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] disabled:opacity-35 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      {peeksUsed}/{peekBudget === 99 ? '∞' : peekBudget}
+                    </button>
                   </div>
                 )}
 
                 {anchorMessage && (
-                  <div className="rounded-lg px-2.5 py-1 text-[11px] bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-snug">
+                  <div className="hidden lg:block rounded-lg px-2.5 py-1.5 text-xs bg-[var(--accent-ring-soft)] text-[var(--ink-primary)] leading-snug">
                     {anchorMessage}
                   </div>
                 )}
 
                 {errorMessage && (
-                  <div className="rounded-lg px-2.5 py-1 text-[11px] font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
+                  <div className="hidden lg:block rounded-lg px-2.5 py-1.5 text-xs font-medium bg-[var(--accent-coral-soft)] text-[var(--accent-coral)]">
                     {errorMessage}
                   </div>
                 )}

@@ -238,19 +238,21 @@ export function SnapshotMemoryDrill({
           }
           board={
             phase === 'study' && mode === 'text' ? (
-              <div className="w-full aspect-square bg-[#262421] text-[#EFF4F1] rounded-[4px] p-4 flex flex-col justify-center gap-3 overflow-hidden">
-                <div className="text-xs font-semibold text-[#C9C6BF]">
+              <div className="w-full h-full bg-[#262421] text-[#EFF4F1] rounded-[4px] p-4 sm:p-6 lg:p-8 flex flex-col justify-center gap-3 lg:gap-4 overflow-hidden">
+                <div className="text-xs sm:text-sm lg:text-base font-semibold text-[#C9C6BF]">
                   Build this position in your head
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#34312D]">
-                  <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">White</div>
-                  <div className="font-notation text-xs text-white">
+                <div className="p-2.5 sm:p-3.5 lg:p-4 rounded-lg bg-[#34312D]">
+                  <div className="text-[11px] sm:text-xs font-semibold text-[#A8A49D] mb-1">White</div>
+                  <div className="font-notation text-xs sm:text-sm lg:text-base text-white leading-relaxed">
                     {whiteList.join(', ')}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#1D1B18]">
-                  <div className="text-[11px] font-semibold text-[#A8A49D] mb-0.5">Black</div>
-                  <div className="font-notation text-xs text-[#E4E1DA]">{blackList.join(', ')}</div>
+                <div className="p-2.5 sm:p-3.5 lg:p-4 rounded-lg bg-[#1D1B18]">
+                  <div className="text-[11px] sm:text-xs font-semibold text-[#A8A49D] mb-1">Black</div>
+                  <div className="font-notation text-xs sm:text-sm lg:text-base text-[#E4E1DA] leading-relaxed">
+                    {blackList.join(', ')}
+                  </div>
                 </div>
               </div>
             ) : (

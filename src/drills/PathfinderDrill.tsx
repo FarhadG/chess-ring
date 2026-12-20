@@ -574,7 +574,7 @@ export function PathfinderDrill({
                   <p className="text-xs text-[var(--ink-secondary)] m-0">
                     Can a Knight travel between these two squares in 2 moves?
                   </p>
-                  <div className="font-notation text-3xl sm:text-4xl font-bold text-[var(--ink-primary)] leading-none">
+                  <div className="font-notation text-3xl sm:text-4xl xl:text-5xl font-bold text-[var(--ink-primary)] leading-none">
                     {knightQ.squares[0]} / {knightQ.squares[1]}
                   </div>
                   <div className="h-9 flex items-center">

@@ -64,7 +64,7 @@ export function ChessBoard({
   if (hiddenSurface) {
     return (
       <div
-        className={`relative aspect-square rounded-[4px] overflow-hidden select-none shrink-0 flex items-center justify-center text-center px-6 ${className}`}
+        className={`chess-board-container relative aspect-square rounded-[4px] overflow-hidden select-none shrink-0 flex items-center justify-center text-center px-6 ${className}`}
         style={{
           backgroundColor: '#262421',
           boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)',
@@ -73,7 +73,7 @@ export function ChessBoard({
         aria-label={hiddenLabel || 'Hidden blindfold board'}
       >
         {hiddenLabel && (
-          <span className="text-xs sm:text-sm font-medium text-[#9B9892]">
+          <span className="chess-board-hidden-label font-medium text-[#9B9892]">
             {hiddenLabel}
           </span>
         )}
@@ -83,7 +83,7 @@ export function ChessBoard({
 
   return (
     <div
-      className={`relative aspect-square rounded-[4px] overflow-hidden select-none touch-manipulation shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.16)] ${className}`}
+      className={`chess-board-container relative aspect-square rounded-[4px] overflow-hidden select-none touch-manipulation shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.16)] ${className}`}
       style={{
         backgroundColor: isBlank ? '#262421' : wireframe ? '#E4E7DE' : '#769656',
       }}
@@ -153,7 +153,7 @@ export function ChessBoard({
                 {/* Outline-only state indicators so Chess.com #EEEED2 / #769656 colors stay unobscured */}
                 {isSelected && (
                   <span
-                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
+                    className="chess-board-outline absolute rounded-[3px] border-solid border-[#D97706] pointer-events-none z-10"
                     style={{
                       boxShadow: '0 0 0 1px rgba(255,255,255,0.75), inset 0 0 0 1px rgba(255,255,255,0.45)',
                     }}
@@ -161,24 +161,24 @@ export function ChessBoard({
                 )}
                 {hl === 'prompt' && (
                   <span
-                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#D97706] pointer-events-none z-10"
+                    className="chess-board-outline absolute rounded-[3px] border-solid border-[#D97706] pointer-events-none z-10"
                     style={{
                       boxShadow: '0 0 0 1px rgba(255,255,255,0.75)',
                     }}
                   />
                 )}
                 {hl === 'anchor' && (
-                  <span className="absolute w-2.5 h-2.5 rounded-full border-2 border-[#2F441E] bg-white/85 pointer-events-none z-10" />
+                  <span className="absolute w-[22%] h-[22%] rounded-full border-2 border-[#2F441E] bg-white/85 pointer-events-none z-10" />
                 )}
                 {hl === 'target' && (
                   <span
-                    className="absolute inset-[3px] rounded-full border-[3px] border-[#15803D] pointer-events-none z-10"
+                    className="chess-board-target absolute rounded-full border-solid border-[#15803D] pointer-events-none z-10"
                     style={{ boxShadow: '0 0 0 1.5px rgba(255,255,255,0.8)' }}
                   />
                 )}
                 {hl === 'correct' && (
                   <span
-                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#15803D] pointer-events-none z-10"
+                    className="chess-board-outline absolute rounded-[3px] border-solid border-[#15803D] pointer-events-none z-10"
                     style={{
                       boxShadow: '0 0 0 1.5px rgba(255,255,255,0.9), inset 0 0 0 1px rgba(255,255,255,0.65)',
                     }}
@@ -186,23 +186,23 @@ export function ChessBoard({
                 )}
                 {hl === 'wrong' && (
                   <span
-                    className="absolute inset-[2px] rounded-[3px] border-[3.5px] border-[#DC2626] pointer-events-none z-10"
+                    className="chess-board-outline absolute rounded-[3px] border-solid border-[#DC2626] pointer-events-none z-10"
                     style={{
                       boxShadow: '0 0 0 1.5px rgba(255,255,255,0.85), inset 0 0 0 1px rgba(255,255,255,0.55)',
                     }}
                   />
                 )}
                 {hl === 'danger' && (
-                  <span className="absolute inset-[2px] rounded-[3px] border-2 border-dashed border-[#DC2626] pointer-events-none z-10" />
+                  <span className="chess-board-outline absolute rounded-[3px] border-dashed border-[#DC2626] pointer-events-none z-10" />
                 )}
                 {hl === 'path' && (
-                  <span className="absolute w-3 h-3 rounded-full border-2 border-white/90 bg-[#D97706] pointer-events-none z-10" />
+                  <span className="absolute w-[26%] h-[26%] rounded-full border-2 border-white/90 bg-[#D97706] pointer-events-none z-10" />
                 )}
                 {hl === 'legal' && !piece && (
                   <span className="absolute w-[32%] h-[32%] rounded-full bg-black/15 pointer-events-none" />
                 )}
                 {hl === 'legal' && piece && (
-                  <span className="absolute inset-[5%] rounded-full border-[4px] border-black/15 pointer-events-none" />
+                  <span className="chess-board-capture-ring absolute rounded-full border-solid border-black/15 pointer-events-none" />
                 )}
 
                 {/* Piece / Token */}
@@ -218,7 +218,7 @@ export function ChessBoard({
                 {/* Chess.com-style bold sans-serif inverse coordinates inside edge squares */}
                 {showCoordinates && fIdx === 0 && (
                   <span
-                    className="absolute top-[2px] left-[3px] text-[10px] sm:text-[12px] font-bold leading-none pointer-events-none"
+                    className="chess-board-coord absolute top-[5%] left-[6%] font-bold pointer-events-none"
                     style={{ color: coordColor }}
                   >
                     {rank}
@@ -226,7 +226,7 @@ export function ChessBoard({
                 )}
                 {showCoordinates && rIdx === 7 && (
                   <span
-                    className="absolute bottom-[1px] right-[3px] text-[10px] sm:text-[12px] font-bold leading-none pointer-events-none"
+                    className="chess-board-coord absolute bottom-[4%] right-[6%] font-bold pointer-events-none"
                     style={{ color: coordColor }}
                   >
                     {file}

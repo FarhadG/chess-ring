@@ -1,22 +1,15 @@
 import type { ReactNode } from 'react';
 
-/**
- * Single canonical board dimensions used across EVERY drill (Steps 1–23)
- * so the chessboard always sits at the exact same size and exact same screen position.
- */
-export const FIXED_BOARD_CLASS =
-  'w-[min(86vw,34dvh,320px)] lg:w-[min(48vw,calc(100dvh-132px),480px)]';
-
 interface DrillStageProps {
-  /** Compact fixed-height single-line strip above the stage (always 32px tall). */
+  /** Compact fixed-height single-line strip above the stage. */
   topBar?: ReactNode;
   /** Optional floating overlay (e.g. game options drawer) that never shifts the board. */
   overlay?: ReactNode;
   /** The chessboard (or blind hidden-surface board) rendered in the fixed canonical slot. */
   board: ReactNode;
-  /** Optional tiny status line directly below the board (fixed height when present). */
+  /** Optional tiny status line directly below the board. */
   boardFooter?: ReactNode;
-  /** Action dock: sits below the board on mobile, and fixed right column (360px) on desktop. */
+  /** Action dock: sits below the board on portrait screens, and in the right column on landscape/desktop. */
   panel: ReactNode;
 }
 
@@ -28,26 +21,24 @@ export function DrillStage({
   panel,
 }: DrillStageProps) {
   return (
-    <div className="relative flex-1 min-h-0 max-w-[888px] mx-auto w-full px-3 py-2 flex flex-col gap-2">
-      {/* Always-constant 32px top strip so the board top Y never shifts across drills */}
-      <div className="h-8 shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
+    <div className="drill-stage-shell relative flex-1 min-h-0 w-full flex flex-col items-center">
+      {/* Constant-height top bar flush with the stage content width */}
+      <div className="drill-stage-topbar shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
         {topBar}
       </div>
 
       {overlay}
 
-      {/* Fixed-position stage: board stays anchored at identical (x, y) and identical px size */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row items-center lg:items-start justify-start lg:justify-center gap-2 lg:gap-6 lg:pt-1">
+      {/* Canonical stage: board keeps identical (left, top, width, height) across Steps 1–23 */}
+      <div className="drill-stage-body flex-1 min-h-0">
         <div className="shrink-0 flex flex-col items-center">
-          <div className={FIXED_BOARD_CLASS}>{board}</div>
+          <div className="drill-stage-board-slot">{board}</div>
           {boardFooter && (
-            <div className={`${FIXED_BOARD_CLASS} mt-1`}>{boardFooter}</div>
+            <div className="drill-stage-board-footer mt-1">{boardFooter}</div>
           )}
         </div>
 
-        <div className="w-full max-w-[420px] lg:w-[360px] flex flex-col gap-2 shrink-0">
-          {panel}
-        </div>
+        <div className="drill-stage-panel">{panel}</div>
       </div>
     </div>
   );
