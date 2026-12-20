@@ -790,7 +790,7 @@ export function BlindfoldPlayView({
                 <SegmentedTabs
                   options={[
                     { id: 'colored-tokens', label: 'Tokens' },
-                    { id: 'neutral-tokens', label: 'Neutral' },
+                    { id: 'neutral-tokens', label: 'Dots' },
                     { id: 'fade-out', label: 'Fade' },
                     { id: 'blank', label: 'Blank' },
                   ]}

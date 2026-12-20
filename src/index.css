@@ -49,11 +49,12 @@
   --stage-gap: 6px;
   --stage-board-size: clamp(
     240px,
-    min(calc(100vw - 16px), calc(100dvh - 318px)),
+    min(calc(100vw - 16px), calc(100dvh - 354px)),
     460px
   );
   --stage-panel-width: var(--stage-board-size);
   --stage-content-width: var(--stage-board-size);
+  --stage-topbar-width: min(calc(100vw - 16px), 460px);
 }
 
 /* Tall mobile portrait (e.g. 390x844, 412x915, 430x932) */
@@ -86,6 +87,7 @@
     );
     --stage-panel-width: var(--stage-board-size);
     --stage-content-width: var(--stage-board-size);
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -105,6 +107,7 @@
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
     );
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -124,6 +127,7 @@
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
     );
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -143,6 +147,7 @@
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
     );
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -162,6 +167,7 @@
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
     );
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -181,6 +187,7 @@
     --stage-content-width: calc(
       var(--stage-board-size) + var(--stage-gap) + var(--stage-panel-width)
     );
+    --stage-topbar-width: var(--stage-content-width);
   }
 }
 
@@ -190,7 +197,7 @@
 }
 
 .drill-stage-topbar {
-  width: var(--stage-content-width);
+  width: var(--stage-topbar-width, var(--stage-content-width));
   max-width: 100%;
   height: var(--stage-topbar-h);
 }
@@ -270,6 +277,19 @@
   .san-keypad-key {
     height: 28px;
     font-size: 12px;
+  }
+}
+@media (max-height: 700px) {
+  .san-keypad {
+    padding: 5px;
+  }
+  .san-keypad-draft {
+    min-height: 24px;
+    margin-bottom: 3px;
+  }
+  .san-keypad-key {
+    height: 24px;
+    font-size: 11.5px;
   }
 }
 @media (min-width: 1280px) and (min-height: 740px) {
