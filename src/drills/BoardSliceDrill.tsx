@@ -664,9 +664,9 @@ export function BoardSliceDrill({
                   isAuto={subMode === 'guided' && perspective === 'random'}
                   activeStageId={fullActiveStage}
                   stages={[
-                    { id: 'w', label: 'White' },
-                    { id: 'b', label: 'Black' },
-                    { id: 'blank', label: 'Blank' },
+                    { id: 'w', label: 'White View', description: 'Full 64 label-free as White' },
+                    { id: 'b', label: 'Black View', description: 'Flipped 180° (h8 bottom-left)' },
+                    { id: 'blank', label: 'Blank Grid', description: 'Almost-blank board both sides' },
                   ]}
                   onSelectAuto={() => resetSession('guided', 'random')}
                   onSelectStage={(stageId) => {
@@ -675,32 +675,32 @@ export function BoardSliceDrill({
                   }}
                   extraMode={{
                     id: 'trace',
-                    label: 'Trace',
+                    label: 'Path Trace 64',
+                    description: 'Overlapping full-board color traces',
                     active: subMode === 'trace',
                     onClick: () => resetSession('trace', perspective),
                   }}
                 />
-                <div className="hidden sm:block">
-                  <SideSwitcher
-                    value={perspective}
-                    onChange={(p) => resetSession(subMode, p)}
-                  />
-                </div>
+                <SideSwitcher
+                  value={perspective}
+                  onChange={(p) => resetSession(subMode, p)}
+                />
               </>
             ) : (
               <ProgressionControl
                 isAuto={subMode === 'guided'}
                 activeStageId={quadActiveStage}
                 stages={[
-                  { id: 'trace', label: 'Trace' },
-                  { id: 'ghost', label: 'Ghost' },
-                  { id: 'blank', label: 'Blank' },
+                  { id: 'trace', label: 'Wireframe Trace', description: 'Anchor color + SVG path trail' },
+                  { id: 'ghost', label: 'Almost-Blank Trace', description: 'Faded grid, trace from memory' },
+                  { id: 'blank', label: 'Blank Check', description: 'Hidden board confirmation' },
                 ]}
                 onSelectAuto={() => resetSession('guided')}
                 onSelectStage={(stageId) => resetSession(stageId)}
                 extraMode={{
                   id: 'paint',
-                  label: 'Paint',
+                  label: 'Paint Dark',
+                  description: `Tap all ${darkTargets.length} dark squares`,
                   active: subMode === 'paint',
                   onClick: () => resetSession('paint'),
                 }}

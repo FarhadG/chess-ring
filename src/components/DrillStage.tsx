@@ -22,8 +22,8 @@ export function DrillStage({
 }: DrillStageProps) {
   return (
     <div className="drill-stage-shell relative flex-1 min-h-0 w-full flex flex-col items-center">
-      {/* Constant-height top bar flush with the stage content width */}
-      <div className="drill-stage-topbar no-scrollbar shrink-0 flex items-center justify-between gap-2 overflow-x-auto">
+      {/* Constant-height top bar flush with the stage content width (overflow visible for mode menu) */}
+      <div className="drill-stage-topbar relative z-20 shrink-0 flex items-center justify-between gap-2">
         {topBar}
       </div>
 

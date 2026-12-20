@@ -185,10 +185,14 @@ export function BoardNotationDrill({
         ? 'Tap square (labels hidden)'
         : 'Tap square on the blank grid';
 
-  const stageOptions: Array<{ id: 'labels' | 'no-labels' | 'blank'; label: string }> = [
-    { id: 'labels', label: 'Labels' },
-    { id: 'no-labels', label: 'No Labels' },
-    { id: 'blank', label: 'Blank' },
+  const stageOptions: Array<{
+    id: 'labels' | 'no-labels' | 'blank';
+    label: string;
+    description: string;
+  }> = [
+    { id: 'labels', label: 'Labels', description: 'Full board with a–h, 1–8 edges' },
+    { id: 'no-labels', label: 'No Labels', description: 'Full board without edge letters' },
+    { id: 'blank', label: 'Blank Grid', description: 'Almost-blank 64-square grid' },
   ];
 
   return (
